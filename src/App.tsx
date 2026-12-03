@@ -1149,7 +1149,7 @@ function HoldingTable({
                   <div><span className="secret-value">{c(row.investedAmount)}</span></div>
                   <div className={row.change != null ? tone(row.change) : ''}>{row.change != null ? sc(row.change) : '-'}</div>
                   <div><span className="secret-value">{plainPercent(row.weight)}</span></div>
-                  <div>{c(row.currentPrice)}</div>
+                  <div className={row.change != null ? tone(row.change) : 'flat'}>{c(row.currentPrice)}</div>
                   <div className={tone(row.returnRate)}><span className="secret-value">{percent(row.returnRate)}</span></div>
                   <div><span className="secret-value">{c(row.marketValue)}</span></div>
                   <div className={row.changeRate != null ? tone(row.changeRate) : ''}>{row.changeRate != null ? percent(row.changeRate) : '-'}</div>
