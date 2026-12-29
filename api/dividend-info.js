@@ -60,7 +60,7 @@ async function fetchYahooDividend(ticker) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  // Cache successful data briefly, but never cache failures: a transient upstream\n  // outage must not poison every new profile for an hour.\n  res.setHeader('Cache-Control', 'no-store');
+  // Do not cache failures: transient upstream errors must be retryable.\n  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -76,7 +76,11 @@ export default async function handler(req, res) {
       const result = await fetchYahooDividend(code);
       return res.json(result);
     } else {
-      const result = await fetchDomesticDividend(code);\n      if (result?.dps > 0) {\n        res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=3600');\n      }\n      return res.json(result);
+      const result = await fetchDomesticDividend(code);
+      if (result?.dps > 0) {
+        res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=3600');
+      }
+      return res.json(result);
     }
   } catch {
     return res.json({ dps: null, paymentMonths: [], source: 'error' });
