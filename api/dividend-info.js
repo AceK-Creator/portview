@@ -77,6 +77,9 @@ export default async function handler(req, res) {
       return res.json(result);
     } else {
       const result = await fetchDomesticDividend(code);
+      if (!(result?.dps > 0)) {
+        console.error('[dividend-info] all domestic sources failed', { code, diagnostics: result?.diagnostics || [] });
+      }
       if (result?.dps > 0) {
         res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=3600');
       }
