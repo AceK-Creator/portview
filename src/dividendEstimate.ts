@@ -1,7 +1,7 @@
 import { fetchDividendInfo } from './api';
 import type { AccountMode, AppData, DividendRecord, Holding } from './types';
 
-export type DividendEstimateSource = string | 'recent-3m-average' | 'none' | 'unavailable';
+export type DividendEstimateSource = string | 'recent-3m-average' | 'none' | 'unavailable' | 'mixed-fallback';
 
 export type DividendEstimateResult = {
   total: number;
@@ -67,7 +67,7 @@ export async function calculateDividendEstimate(
         .map((estimate) => estimate.source),
     )];
     const source: DividendEstimateSource =
-      sources.length === 0 ? 'unavailable' : sources.length === 1 ? sources[0] : 'mixed';
+      sources.length === 0 ? 'unavailable' : sources.length === 1 ? sources[0] : sources.includes('recent-3m-average') ? 'mixed-fallback' : 'mixed';
 
     const result = { total, source };
     estimateCache.set(key, result);
