@@ -10,6 +10,7 @@ const KNOWN_OFFICIAL_URLS = {
   '483290': ['kodex', 'https://www.samsungfund.com/etf/product/view.do?id=2ETFN1'],
   '402970': ['ace', 'https://www.aceetf.co.kr/fund/K55101DN4471'],
   '475720': ['rise', 'https://www.riseetf.co.kr/prod/finderDetail/44G3?searchFlag=viewtab2'],
+  '490590': ['rise', 'https://www.riseetf.co.kr/prod/finderDetail/44H1?searchFlag=viewtab2'],
 };
 
 export function normalizeDate(value) {
