@@ -5,7 +5,7 @@ const HEADERS = {
 };
 
 const KNOWN_OFFICIAL_URLS = {
-  '473330': ['sol', 'https://www.soletf.com/ko/fund/etf/summary/211044'],
+  '473330': ['sol', 'https://www.soletf.com/ko/fund/etf/211044?tabIndex=1'],
   '360750': ['tiger', 'https://investments.miraeasset.com/tigeretf/ko/product/search/detail/index.do?ksdFund=KR7360750004'],
   '483290': ['kodex', 'https://www.samsungfund.com/etf/product/view.do?id=2ETFN1'],
   '402970': ['ace', 'https://www.aceetf.co.kr/fund/K55101DN4471'],
