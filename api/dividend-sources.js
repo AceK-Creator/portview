@@ -113,15 +113,38 @@ export async function fetchEtfExplorerDividend(code, fetchImpl = globalThis.fetc
 
 export async function fetchDomesticDividend(code, options = {}) {
   const officialFetchers = options.officialFetchers || [() => fetchKnownOfficialDividend(code)];
-  for (const loader of officialFetchers) {
-    try {
-      const result = await loader(code);
-      if (result?.dps) return result;
-    } catch { /* continue to the next source */ }
+  const explorerFetcher = options.explorerFetcher || fetchEtfExplorerDividend;
+
+  // Run official and fallback sources concurrently so a slow official site cannot
+  // consume the entire serverless-function budget before the fallback starts.
+  const officialPromise = Promise.allSettled(
+    officialFetchers.map((loader) => Promise.resolve().then(() => loader(code))),
+  );
+  const explorerPromise = Promise.resolve()
+    .then(() => explorerFetcher(code))
+    .then((result) => ({ status: 'fulfilled', value: result }))
+    .catch((reason) => ({ status: 'rejected', reason }));
+
+  const [officialResults, explorerResult] = await Promise.all([officialPromise, explorerPromise]);
+
+  // Keep the official source as the preferred source when it returns valid data.
+  for (const settled of officialResults) {
+    if (settled.status === 'fulfilled' && settled.value?.dps > 0) return settled.value;
   }
-  try {
-    const result = await (options.explorerFetcher || fetchEtfExplorerDividend)(code);
-    if (result?.dps) return result;
-  } catch { /* handled by empty result */ }
-  return { dps: null, recordDate: null, payDate: null, paymentMonths: [], source: 'none' };
+  if (explorerResult.status === 'fulfilled' && explorerResult.value?.dps > 0) {
+    return explorerResult.value;
+  }
+
+  const failures = [
+    ...officialResults.map((item) => item.status === 'rejected' ? String(item.reason?.message || item.reason) : 'no-usable-data'),
+    explorerResult.status === 'rejected' ? String(explorerResult.reason?.message || explorerResult.reason) : 'no-usable-data',
+  ];
+  return {
+    dps: null,
+    recordDate: null,
+    payDate: null,
+    paymentMonths: [],
+    source: 'none',
+    diagnostics: failures,
+  };
 }
