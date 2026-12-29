@@ -87,7 +87,9 @@ export async function fetchDividendInfo(
   dividendInfoPending.set(key, request);
   try {
     const result = await request;
-    dividendInfoCache.set(key, result);
+    // Do not keep transient upstream failures in the session cache. A later
+    // profile calculation can retry instead of reusing a stale 'none' result.
+    if (result.dps != null && result.dps > 0) dividendInfoCache.set(key, result);
     return result;
   } finally {
     dividendInfoPending.delete(key);
