@@ -41,4 +41,34 @@ describe('domestic dividend sources', () => {
     });
     expect(result.source).toBe('etf-explorer');
   });
+  it('starts the fallback source concurrently and still prefers official data', async () => {
+    const official = vi.fn().mockResolvedValue({
+      dps: 60, recordDate: '2026-08-31', payDate: '2026-09-01',
+      paymentMonths: [9], source: 'sol-official',
+    });
+    const explorer = vi.fn().mockResolvedValue({
+      dps: 58, recordDate: '2026-08-31', payDate: '2026-09-02',
+      paymentMonths: [9], source: 'etf-explorer',
+    });
+
+    const result = await fetchDomesticDividend('473330', {
+      officialFetchers: [official],
+      explorerFetcher: explorer,
+    });
+
+    expect(official).toHaveBeenCalledOnce();
+    expect(explorer).toHaveBeenCalledOnce();
+    expect(result.source).toBe('sol-official');
+  });
+
+  it('returns diagnostic details when every source fails', async () => {
+    const result = await fetchDomesticDividend('473330', {
+      officialFetchers: [vi.fn().mockRejectedValue(new Error('official blocked'))],
+      explorerFetcher: vi.fn().mockRejectedValue(new Error('explorer timeout')),
+    });
+
+    expect(result.source).toBe('none');
+    expect(result.diagnostics).toEqual(['official blocked', 'explorer timeout']);
+  });
+
 });
