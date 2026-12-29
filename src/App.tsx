@@ -3592,6 +3592,23 @@ function DividendSummaryTab({
 
   const chartMax = Math.max(...chartData.map((m) => m.total), 1);
 
+  const estimatedSourceLabel = (() => {
+    if (estimatedSource === 'recent-3m-average') return '최근 3개월 실제 수령액 평균 (대체 계산)';
+    if (estimatedSource === 'unavailable' || estimatedSource === 'none') return '외부 자료 조회 실패 · 예상액 산출 불가';
+    if (estimatedSource === 'mixed') return '복수 자료출처 혼합 (성공)';
+    if (estimatedSource === 'yahoo') return 'Yahoo Finance (성공)';
+    if (estimatedSource === 'etf-explorer') return 'ETF Explorer (성공)';
+    const officialManagers: Record<string, string> = {
+      'rise-official': 'RISE 공식 홈페이지',
+      'sol-official': 'SOL 공식 홈페이지',
+      'tiger-official': 'TIGER 공식 홈페이지',
+      'kodex-official': 'KODEX 공식 홈페이지',
+      'ace-official': 'ACE 공식 홈페이지',
+    };
+    if (officialManagers[estimatedSource]) return `${officialManagers[estimatedSource]} (성공)`;
+    return `${estimatedSource} (성공)`;
+  })();
+
   // TOP5 state
   const [top5Period, setTop5Period] = useState(12);
   const top5Cutoff = new Date(today);
@@ -3871,7 +3888,7 @@ function DividendSummaryTab({
             })()}
           </svg>
           <p style={{ margin: '6px 0 0', color: '#6f89a8', fontSize: 12, textAlign: 'right' }}>
-            다음 달 예상 출처: {estimatedLoading ? '확인 중…' : (estimatedSource === 'recent-3m-average' ? '최근 3개월 실제 수령액 평균' : estimatedSource === 'etf-explorer' ? 'ETF Explorer 기준' : estimatedSource.endsWith('-official') ? '운용사 최근 확정액 기준' : estimatedSource === 'mixed' ? '운용사·ETF Explorer·최근 수령액 혼합' : '예상 정보 없음')}
+            다음 달 예상 출처: {estimatedLoading ? '확인 중…' : estimatedSourceLabel}
           </p>
         </div>
       </div>
