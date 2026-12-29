@@ -3595,7 +3595,8 @@ function DividendSummaryTab({
   const estimatedSourceLabel = (() => {
     if (estimatedSource === 'recent-3m-average') return '최근 3개월 실제 수령액 평균 (대체 계산)';
     if (estimatedSource === 'unavailable' || estimatedSource === 'none') return '외부 자료 조회 실패 · 예상액 산출 불가';
-    if (estimatedSource === 'mixed') return '복수 자료출처 혼합 (성공)';
+    if (estimatedSource === 'mixed') return '복수 외부 자료출처 (성공)';
+    if (estimatedSource === 'mixed-fallback') return '외부 자료 조회 + 최근 배당기록 대체 계산';
     if (estimatedSource === 'yahoo') return 'Yahoo Finance (성공)';
     if (estimatedSource === 'etf-explorer') return 'ETF Explorer (성공)';
     const officialManagers: Record<string, string> = {
