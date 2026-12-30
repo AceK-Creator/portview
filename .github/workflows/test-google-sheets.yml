@@ -62,7 +62,7 @@ jobs:
           const html=await (await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`,{headers})).text();
           const names=[...new Set([...html.matchAll(/docs-sheet-tab-caption[^>]*>([^<]+)</g)].map(m=>m[1].trim()))];
           console.log('TAB_NAMES:',JSON.stringify(names));
-          for(const sheet of ['우리계좌','부모님계좌','어머니계좌']){
+          for(const sheet of ['우리계좌','부모님계좌']){
             const url=new URL(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq`);
             url.searchParams.set('tqx','out:json');url.searchParams.set('headers','0');url.searchParams.set('sheet',sheet);
             const body=await (await fetch(url,{headers})).text();
