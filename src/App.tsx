@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fetchQuote, fetchMarketIndex, fetchOverseasIndex, fetchDividendInfo, fetchGoogleSheetPortfolio, logClientError, type MarketIndexItem, type OverseasIndexResult } from './api';
+import { fetchQuote, fetchMarketIndex, fetchOverseasIndex, fetchDividendInfo, fetchGoogleSheetPortfolio, listGoogleSheetTabs, logClientError, type MarketIndexItem, type OverseasIndexResult } from './api';
 import { calculateDividendEstimate, calculateNextMonthEstimate, preloadDividendEstimates } from './dividendEstimate';
 import { calculateAccountSummary, calculateHoldingRows } from './portfolioMath';
 import {
@@ -676,6 +676,72 @@ function ProfileManagePopup({
   );
 }
 
+// ─── Google Sheets 연결 팝업 ────────────────────────────────────────────────
+
+function GoogleSheetsSyncModal({
+  profileName, currentConnection, onClose, onConnect,
+}: {
+  profileName: string;
+  currentConnection?: { spreadsheetId: string; sheetName: string };
+  onClose: () => void;
+  onConnect: (connection: { spreadsheetId: string; sheetName: string }) => Promise<void>;
+}) {
+  const [url, setUrl] = useState(currentConnection ? `https://docs.google.com/spreadsheets/d/${currentConnection.spreadsheetId}/edit` : '');
+  const [tabs, setTabs] = useState<Array<{ name: string; sheetId: number }>>([]);
+  const [selectedSheet, setSelectedSheet] = useState(currentConnection?.sheetName ?? '');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const readTabs = async () => {
+    setLoading(true); setError(''); setTabs([]);
+    try {
+      const result = await listGoogleSheetTabs(url);
+      setTabs(result);
+      if (result.length && !result.some((tab) => tab.name === selectedSheet)) setSelectedSheet(result[0].name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '시트 목록을 읽지 못했습니다.');
+    } finally { setLoading(false); }
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="구글 시트 연결" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>구글 스프레드시트 연결</h2>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="닫기"><X size={18} /></button>
+        </div>
+        <p style={{ margin: '0 0 14px', color: '#9db4d1', fontSize: 13 }}>
+          현재 프로필 <strong style={{ color: '#e8f1ff' }}>{profileName}</strong>의 국내 잔고와 자산을 연결합니다.
+        </p>
+        <label className="form-label" htmlFor="google-sheet-url">스프레드시트 링크</label>
+        <input id="google-sheet-url" className="form-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." />
+        <button className="primary-button compact" type="button" disabled={!url.trim() || loading} onClick={() => void readTabs()}>
+          <RefreshCw size={15} /> {loading ? '시트 목록 읽는 중…' : '스프레드시트 읽기'}
+        </button>
+        {error && <p role="alert" style={{ color: '#ff8e8e', fontSize: 12, marginTop: 10 }}>{error}</p>}
+        {tabs.length > 0 && <>
+          <label className="form-label" htmlFor="google-sheet-tab" style={{ display: 'block', marginTop: 16 }}>가져올 시트 선택</label>
+          <select id="google-sheet-tab" className="form-input" value={selectedSheet} onChange={(e) => setSelectedSheet(e.target.value)}>
+            {tabs.map((tab) => <option key={tab.sheetId} value={tab.name}>{tab.name}</option>)}
+          </select>
+          <p style={{ color: '#9db4d1', fontSize: 12, margin: '10px 0' }}>선택한 시트에서 국내 종목·수량·매입가·예수금·투자원금을 읽습니다.</p>
+          <button className="primary-button" type="button" disabled={!selectedSheet || saving} onClick={async () => {
+            setSaving(true); setError('');
+            try {
+              const match = url.match(/(?:spreadsheets\/d\/)?([a-zA-Z0-9_-]{25,})/);
+              if (!match) throw new Error('스프레드시트 링크를 확인해 주세요.');
+              await onConnect({ spreadsheetId: match[1], sheetName: selectedSheet });
+            } catch (err) { setError(err instanceof Error ? err.message : '연결에 실패했습니다.'); }
+            finally { setSaving(false); }
+          }}>{saving ? '연결 및 동기화 중…' : '이 시트를 연결하고 동기화'}</button>
+        </>}
+        <p style={{ color: '#7189a8', fontSize: 11, marginTop: 14 }}>시트 공유 설정은 ‘링크가 있는 사용자에게 보기 허용’이어야 합니다.</p>
+      </div>
+    </div>
+  );
+}
+
 // ─── AppHeader ────────────────────────────────────────────────────────────────
 
 function AppHeader({
@@ -697,7 +763,7 @@ function AppHeader({
   onAddProfile,
   onRenameProfile,
   onDeleteProfile,
-  onSyncGoogleSheets,
+  onOpenGoogleSheets,
   sheetSyncStatus,
 }: {
   activeMenu: MenuKey;
@@ -718,7 +784,7 @@ function AppHeader({
   onAddProfile: (name: string) => void;
   onRenameProfile: (id: string, name: string) => void;
   onDeleteProfile: (id: string) => void;
-  onSyncGoogleSheets: () => void;
+  onOpenGoogleSheets: () => void;
   sheetSyncStatus: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -850,7 +916,7 @@ function AppHeader({
               <button
                 type="button"
                 className="menu-util-btn"
-                onClick={onSyncGoogleSheets}
+                onClick={() => { onOpenGoogleSheets(); setOpen(false); }}
               >
                 <RefreshCw size={15} />
                 구글 시트 동기화
@@ -4773,7 +4839,8 @@ export default function App() {
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [activeMenu, setActiveMenu] = useState<MenuKey>('live');
   const [secretMode, setSecretMode] = useState(false);
-  const [sheetSyncStatus, setSheetSyncStatus] = useState('대기');
+  const [sheetSyncStatus, setSheetSyncStatus] = useState('연결 안 됨');
+  const [sheetSyncOpen, setSheetSyncOpen] = useState(false);
   const sheetSyncRunningRef = useRef(false);
   const backupFileRef = useRef<HTMLInputElement>(null);
 
@@ -4880,98 +4947,59 @@ export default function App() {
   const rootDataRef = useRef(rootData);
   rootDataRef.current = rootData;
 
-  const syncGoogleSheets = async () => {
+  const syncGoogleSheets = async (profileId: string, connection: { spreadsheetId: string; sheetName: string }) => {
     if (sheetSyncRunningRef.current) return;
     sheetSyncRunningRef.current = true;
     setSheetSyncStatus('조회 중…');
     try {
-      const results = await Promise.allSettled([
-        fetchGoogleSheetPortfolio('우리계좌'),
-        fetchGoogleSheetPortfolio('부모님계좌'),
-      ]);
-      const incoming = new Map<string, Awaited<ReturnType<typeof fetchGoogleSheetPortfolio>>>();
-      if (results[0].status === 'fulfilled') incoming.set('에이스', results[0].value);
-      if (results[1].status === 'fulfilled') incoming.set('마더파더', results[1].value);
-
-      if (incoming.size === 0) {
-        const reasons = results.map((result) => result.status === 'rejected'
-          ? (result.reason instanceof Error ? result.reason.message : String(result.reason))
-          : '').filter(Boolean);
-        setSheetSyncStatus('실패');
-        alert(`구글 시트 동기화 실패\n${reasons.join('\n') || '응답을 받지 못했습니다.'}`);
-        return;
-      }
-
+      const sheetData = await fetchGoogleSheetPortfolio(connection.spreadsheetId, connection.sheetName);
       const current = rootDataRef.current;
-      let changed = false;
-      const matchedProfiles = new Set<string>();
       const next: RootData = {
         ...current,
         profiles: current.profiles.map((profile) => {
-          const profileName = profile.name.trim();
-          const sheetData = incoming.get(profileName);
-          if (!sheetData) return profile;
-          matchedProfiles.add(profileName);
+          if (profile.id !== profileId) return profile;
           const existingByCode = new Map(profile.domestic.holdings.map((holding) => [holding.code, holding]));
           const holdings: Holding[] = sheetData.holdings.map((item) => {
             const existing = existingByCode.get(item.code);
             return existing
               ? { ...existing, name: item.name, shares: item.shares, averagePrice: item.averagePrice, quoteError: undefined }
-              : {
-                  id: crypto.randomUUID(), code: item.code, name: item.name,
-                  shares: item.shares, averagePrice: item.averagePrice,
-                  currentPrice: null, change: null, changeRate: null,
-                  lastPriceAt: null, priceSource: null,
-                };
+              : { id: crypto.randomUUID(), code: item.code, name: item.name, shares: item.shares, averagePrice: item.averagePrice,
+                  currentPrice: null, change: null, changeRate: null, lastPriceAt: null, priceSource: null };
           });
-          changed = true;
-          return {
-            ...profile,
-            domestic: {
-              ...profile.domestic,
-              holdings,
-              account: {
-                ...profile.domestic.account,
-                cashBalance: sheetData.cashBalance,
-                totalContribution: sheetData.totalContribution,
-              },
-            },
-          };
+          return { ...profile, domestic: { ...profile.domestic, holdings,
+            account: { ...profile.domestic.account, cashBalance: sheetData.cashBalance, totalContribution: sheetData.totalContribution } } };
         }),
       };
-
-      if (changed) {
-        rootDataRef.current = next;
-        setRootData(next);
-        if (activePin) saveEncrypted(next, activePin);
-        else saveRootData(next);
-      }
-      const missing = [...incoming.keys()].filter((name) => !matchedProfiles.has(name));
-      const failedSheets = results.map((result, index) => result.status === 'rejected'
-        ? (index === 0 ? '우리계좌' : '부모님계좌') : '').filter(Boolean);
+      rootDataRef.current = next; setRootData(next);
+      if (activePin) saveEncrypted(next, activePin); else saveRootData(next);
       const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-      setSheetSyncStatus(failedSheets.length || missing.length ? '일부 확인 필요' : `완료 ${time}`);
-      if (missing.length) {
-        alert(`시트 데이터는 읽었지만 PortView 프로필을 찾지 못했습니다: ${missing.join(', ')}\n프로필 이름을 에이스 / 마더파더로 맞춰 주세요.`);
-      } else if (failedSheets.length) {
-        alert(`일부 시트 조회 실패: ${failedSheets.join(', ')}\n정상 조회된 프로필만 반영했습니다.`);
-      }
+      setSheetSyncStatus(`완료 ${time}`);
     } catch (error) {
       console.error('[PortView] Google Sheets sync error', error);
-      setSheetSyncStatus('실패');
-      alert(error instanceof Error ? error.message : '구글 시트 동기화 중 오류가 발생했습니다.');
-    } finally {
-      sheetSyncRunningRef.current = false;
-    }
+      setSheetSyncStatus('동기화 실패');
+      throw error;
+    } finally { sheetSyncRunningRef.current = false; }
+  };
+
+  const saveGoogleSheetsConnection = async (connection: { spreadsheetId: string; sheetName: string }) => {
+    const current = rootDataRef.current;
+    const next: RootData = { ...current, profiles: current.profiles.map((profile) =>
+      profile.id === activeProfile.id ? { ...profile, googleSheetsConnection: connection } : profile) };
+    rootDataRef.current = next; setRootData(next);
+    if (activePin) saveEncrypted(next, activePin); else saveRootData(next);
+    await syncGoogleSheets(activeProfile.id, connection);
+    setSheetSyncOpen(false);
   };
 
   useEffect(() => {
     if (!unlocked || !activeProfileId) return;
-    void syncGoogleSheets();
-    const timer = window.setInterval(() => { void syncGoogleSheets(); }, 5 * 60 * 1000);
+    const profile = rootData.profiles.find((item) => item.id === activeProfileId);
+    const connection = profile?.googleSheetsConnection;
+    if (!connection) { setSheetSyncStatus('연결 안 됨'); return; }
+    void syncGoogleSheets(activeProfileId, connection).catch(() => undefined);
+    const timer = window.setInterval(() => { void syncGoogleSheets(activeProfileId, connection).catch(() => undefined); }, 5 * 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [unlocked, activeProfileId, activePin]);
-
+  }, [unlocked, activeProfileId, activePin, rootData.profiles]);
 
   const persistPassword = (nextAccountData: AppData) => {
     // PIN은 전체 앱 공통 — 모든 프로필의 password 동기화
@@ -5121,7 +5149,7 @@ export default function App() {
         activeProfileName={activeProfile.name}
         activeProfileId={activeProfile.id}
         profiles={profiles}
-        onSyncGoogleSheets={() => { void syncGoogleSheets(); }}
+        onOpenGoogleSheets={() => setSheetSyncOpen(true)}
         sheetSyncStatus={sheetSyncStatus}
         onAddProfile={(name) => {
           const newId = String(Date.now());
@@ -5148,6 +5176,14 @@ export default function App() {
           if (id === activeProfileId) setActiveProfileId(rootData.profiles.find(p => p.id !== id)?.id ?? null);
         }}
       />
+      {sheetSyncOpen && (
+        <GoogleSheetsSyncModal
+          profileName={activeProfile.name}
+          currentConnection={activeProfile.googleSheetsConnection}
+          onClose={() => setSheetSyncOpen(false)}
+          onConnect={saveGoogleSheetsConnection}
+        />
+      )}
       <input
         ref={backupFileRef}
         hidden
