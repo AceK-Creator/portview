@@ -6,7 +6,7 @@ function cell(row, index) {
 function numeric(value, label) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
-    const cleaned = value.replace(/[,₩원\\s]/g, '');
+    const cleaned = value.replace(/[,₩원\s]/g, '');
     if (cleaned === '') throw new Error(`시트의 ${label} 값이 비어 있습니다.`);
     const parsed = Number(cleaned);
     if (Number.isFinite(parsed)) return parsed;
@@ -19,7 +19,7 @@ function parseSheetPayload(payload, sheet) {
   if (!Array.isArray(rows)) throw new Error('스프레드시트 응답 형식이 올바르지 않습니다.');
 
   const headerIndex = rows.findIndex((row) => {
-    const values = [0, 1, 2, 3].map((i) => String(cell(row, i) ?? '').replace(/\\s/g, ''));
+    const values = [0, 1, 2, 3].map((i) => String(cell(row, i) ?? '').replace(/\s/g, ''));
     return values[0] === '종목명' && values[1] === '종목코드'
       && values[2] === '주식수' && values[3] === '매입가';
   });
@@ -47,7 +47,7 @@ function parseSheetPayload(payload, sheet) {
       throw new Error(`시트의 ${i + 1}행 잔고 정보가 불완전합니다.`);
     }
     const codeText = String(rawCode).trim();
-    const code = /^\\d+$/.test(codeText) ? codeText.padStart(6, '0') : codeText;
+    const code = /^\d+$/.test(codeText) ? codeText.padStart(6, '0') : codeText;
     const shares = numeric(rawShares, `${i + 1}행 보유수량`);
     const averagePrice = numeric(rawAverage, `${i + 1}행 매입가`);
     if (shares <= 0 || averagePrice <= 0) throw new Error(`시트의 ${i + 1}행 잔고 값이 0 이하입니다.`);
@@ -70,8 +70,8 @@ function parseSheetPayload(payload, sheet) {
 function extractTabs(html) {
   const tabs = new Map();
   const patterns = [
-    /"sheetId"\\s*:\\s*(\\d+)[\\s\\S]{0,300}?"title"\\s*:\\s*"([^"]+)"/g,
-    /"title"\\s*:\\s*"([^"]+)"[\\s\\S]{0,300}?"sheetId"\\s*:\\s*(\\d+)/g,
+    /"sheetId"\s*:\s*(\d+)[\s\S]{0,300}?"title"\s*:\s*"([^"]+)"/g,
+    /"title"\s*:\s*"([^"]+)"[\s\S]{0,300}?"sheetId"\s*:\s*(\d+)/g,
   ];
   for (const match of html.matchAll(patterns[0])) tabs.set(Number(match[1]), match[2]);
   for (const match of html.matchAll(patterns[1])) tabs.set(Number(match[2]), match[1]);
@@ -80,7 +80,7 @@ function extractTabs(html) {
 
 function getSpreadsheetId(value) {
   const input = String(value || '').trim();
-  const match = input.match(/(?:spreadsheets\\/d\\/)?([a-zA-Z0-9_-]{25,})/);
+  const match = input.match(/(?:spreadsheets\/d\/)?([a-zA-Z0-9_-]{25,})/);
   if (!match) throw new Error('올바른 구글 스프레드시트 링크 또는 문서 ID를 입력해 주세요.');
   return match[1];
 }
