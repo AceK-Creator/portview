@@ -7,34 +7,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch public spreadsheet and inspect tab metadata
+      - name: Inspect Google Sheets published endpoints
         run: |
           node --input-type=module <<'NODE'
           const id = '1t93-UDMWsI4ebNQzXiqwFfchHb4InR08fr8yupZKdLo';
-          const url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
-          const response = await fetch(url, {
-            headers: { 'User-Agent': 'Mozilla/5.0 PortView diagnostic' },
-            redirect: 'follow'
-          });
-          const html = await response.text();
-          console.log('HTTP_STATUS:', response.status);
-          console.log('FINAL_URL:', response.url);
-          console.log('CONTENT_TYPE:', response.headers.get('content-type'));
-          console.log('BODY_LENGTH:', html.length);
-          console.log('BODY_START:', html.slice(0, 500).replace(/\\s+/g, ' '));
-          const tabs = new Map();
-          const patterns = [
-            /["']?sheetId["']?\\s*:\\s*(\\d+)[\\s\\S]{0,20000}?["']?title["']?\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"/g,
-            /["']?title["']?\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"[` + String.raw`[\\s\\S]{0,20000}?["']?sheetId["']?\\s*:\\s*(\\d+)/g,
-          ];
-          for (const m of html.matchAll(patterns[0])) tabs.set(Number(m[1]), m[2]);
-          for (const m of html.matchAll(patterns[1])) tabs.set(Number(m[2]), m[1]);
-          const objectPattern = /sheetId\\s*:\\s*(\\d+)[\\s\\S]{0,20000}?title\\s*:\\s*'([^']+)'/g;
-          for (const m of html.matchAll(objectPattern)) tabs.set(Number(m[1]), m[2]);
-          console.log('EXTRACTED_TABS:', JSON.stringify([...tabs.entries()]));
-          console.log('SHEETID_OCCURRENCES:', (html.match(/sheetId/g) || []).length);
-          console.log('TITLE_OCCURRENCES:', (html.match(/title/g) || []).length);
-          const pos = html.indexOf('sheetId');
-          if (pos >= 0) console.log('SHEETID_CONTEXT:', html.slice(Math.max(0,pos-300), pos+1200));
-          if (!response.ok) process.exitCode = 1;
+          const headers = { 'User-Agent': 'Mozilla/5.0 PortView diagnostic' };
+          const page = await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`, { headers });
+          const html = await page.text();
+          console.log('EDIT_HTTP:', page.status, 'HTML_LENGTH:', html.length);
+          for (const token of ['sheetId','gridId','sheetName','sheetProperties','우리계좌','부모님계좌','gid=','gridProperties']) {
+            const indexes = [...html.matchAll(new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(m => m.index);
+            console.log('TOKEN', token, 'COUNT', indexes.length);
+            for (const i of indexes.slice(0,2)) console.log('CONTEXT', html.slice(Math.max(0,i-180), i+500).replace(/\\s+/g,' '));
+          }
+          const gvizUrl = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:json&headers=0`;
+          const gviz = await fetch(gvizUrl, { headers });
+          const body = await gviz.text();
+          console.log('GVIZ_HTTP:', gviz.status, 'TYPE:', gviz.headers.get('content-type'), 'LENGTH:', body.length);
+          console.log('GVIZ_START:', body.slice(0,2500).replace(/\\s+/g,' '));
           NODE
