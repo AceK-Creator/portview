@@ -70,12 +70,22 @@ function parseSheetPayload(payload, sheet) {
 function extractTabs(html) {
   const tabs = new Map();
   const patterns = [
-    /"sheetId"\s*:\s*(\d+)[\s\S]{0,300}?"title"\s*:\s*"([^"]+)"/g,
-    /"title"\s*:\s*"([^"]+)"[\s\S]{0,300}?"sheetId"\s*:\s*(\d+)/g,
+    /"sheetId"\\s*:\\s*(\\d+)[\\s\\S]{0,10000}?"title"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"/g,
+    /"title"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"[\\s\\S]{0,10000}?"sheetId"\\s*:\\s*(\\d+)/g,
   ];
-  for (const match of html.matchAll(patterns[0])) tabs.set(Number(match[1]), match[2]);
-  for (const match of html.matchAll(patterns[1])) tabs.set(Number(match[2]), match[1]);
-  return [...tabs.entries()].map(([sheetId, name]) => ({ sheetId, name }));
+
+  for (const match of html.matchAll(patterns[0])) {
+    try { tabs.set(Number(match[1]), JSON.parse('"'+match[2]+'"')); }
+    catch { tabs.set(Number(match[1]), match[2]); }
+  }
+  for (const match of html.matchAll(patterns[1])) {
+    try { tabs.set(Number(match[2]), JSON.parse('"'+match[1]+'"')); }
+    catch { tabs.set(Number(match[2]), match[1]); }
+  }
+
+  return [...tabs.entries()]
+    .filter(([sheetId, name]) => Number.isFinite(sheetId) && String(name).trim())
+    .map(([sheetId, name]) => ({ sheetId, name: String(name) }));
 }
 
 function getSpreadsheetId(value) {
