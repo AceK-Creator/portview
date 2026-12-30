@@ -124,9 +124,16 @@ export interface GoogleSheetTab {
 export async function listGoogleSheetTabs(spreadsheetId: string): Promise<GoogleSheetTab[]> {
   const params = new URLSearchParams({ action: 'list', spreadsheetId });
   const response = await fetch(`${API_BASE}/api/google-sheets-sync?${params}`, { cache: 'no-store' });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload?.message || '스프레드시트 시트 목록을 읽지 못했습니다.');
-  return payload.tabs as GoogleSheetTab[];
+  const body = await response.text();
+  let payload: { message?: string; tabs?: GoogleSheetTab[] } = {};
+  try {
+    payload = JSON.parse(body) as { message?: string; tabs?: GoogleSheetTab[] };
+  } catch {
+    const detail = body.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220);
+    throw new Error(`서버가 JSON이 아닌 응답을 보냈습니다. (${response.status}) ${detail || response.statusText}`);
+  }
+  if (!response.ok) throw new Error(payload.message || `스프레드시트 시트 목록 조회 실패 (${response.status})`);
+  return payload.tabs ?? [];
 }
 
 export async function fetchGoogleSheetPortfolio(
@@ -135,7 +142,14 @@ export async function fetchGoogleSheetPortfolio(
 ): Promise<GoogleSheetPortfolio> {
   const params = new URLSearchParams({ spreadsheetId, sheet });
   const response = await fetch(`${API_BASE}/api/google-sheets-sync?${params}`, { cache: 'no-store' });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload?.message || '구글 스프레드시트 동기화에 실패했습니다.');
+  const body = await response.text();
+  let payload: (GoogleSheetPortfolio & { message?: string }) | { message?: string };
+  try {
+    payload = JSON.parse(body) as GoogleSheetPortfolio & { message?: string };
+  } catch {
+    const detail = body.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220);
+    throw new Error(`서버가 JSON이 아닌 응답을 보냈습니다. (${response.status}) ${detail || response.statusText}`);
+  }
+  if (!response.ok) throw new Error(payload.message || `구글 스프레드시트 동기화 실패 (${response.status})`);
   return payload as GoogleSheetPortfolio;
 }
