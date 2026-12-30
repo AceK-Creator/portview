@@ -33,6 +33,15 @@ describe('domestic dividend sources', () => {
     });
   });
 
+  it('parses visible distribution text when the provider does not use table rows', () => {
+    const html = `<h1>490590</h1><div>2026-08-31 2026-09-02 235원</div>`;
+    expect(parseDividendTable(html, '490590', 'rise-official')).toMatchObject({
+      dps: 235,
+      recordDate: '2026-08-31',
+      payDate: '2026-09-02',
+    });
+  });
+
   it('rejects a page for a different code or a non-positive amount', () => {
     expect(parseDividendTable('<p>000000</p><p>2026-08-31 2026-09-01 60</p>', '473330', 'sol-official')).toBeNull();
     expect(parseDividendTable('<p>473330</p><p>2026-08-31 2026-09-01 0</p>', '473330', 'sol-official')).toBeNull();
