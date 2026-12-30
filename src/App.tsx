@@ -707,24 +707,26 @@ function GoogleSheetsSyncModal({
   return (
     <div className="modal-backdrop" role="presentation" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="구글 시트 연결" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>구글 스프레드시트 연결</h2>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="닫기"><X size={18} /></button>
+        <div className="modal-title">
+          <h2 style={{ margin: 0, fontSize: 18 }}>구글 스프레드시트 연결</h2>
+          <button type="button" onClick={onClose} aria-label="닫기" style={{ border: 0, background: 'transparent', color: '#b7c9df', padding: 6 }}><X size={18} /></button>
         </div>
         <p style={{ margin: '0 0 14px', color: '#9db4d1', fontSize: 13 }}>
           현재 프로필 <strong style={{ color: '#e8f1ff' }}>{profileName}</strong>의 국내 잔고와 자산을 연결합니다.
         </p>
-        <label className="form-label" htmlFor="google-sheet-url">스프레드시트 링크</label>
-        <input id="google-sheet-url" className="form-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." />
+        <label htmlFor="google-sheet-url">스프레드시트 링크
+          <input id="google-sheet-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/..." style={{ fontSize: 14 }} />
+        </label>
         <button className="primary-button compact" type="button" disabled={!url.trim() || loading} onClick={() => void readTabs()}>
           <RefreshCw size={15} /> {loading ? '시트 목록 읽는 중…' : '스프레드시트 읽기'}
         </button>
         {error && <p role="alert" style={{ color: '#ff8e8e', fontSize: 12, marginTop: 10 }}>{error}</p>}
         {tabs.length > 0 && <>
-          <label className="form-label" htmlFor="google-sheet-tab" style={{ display: 'block', marginTop: 16 }}>가져올 시트 선택</label>
-          <select id="google-sheet-tab" className="form-input" value={selectedSheet} onChange={(e) => setSelectedSheet(e.target.value)}>
-            {tabs.map((tab) => <option key={tab.sheetId} value={tab.name}>{tab.name}</option>)}
-          </select>
+          <label htmlFor="google-sheet-tab" style={{ marginTop: 16 }}>가져올 시트 선택
+            <select id="google-sheet-tab" value={selectedSheet} onChange={(e) => setSelectedSheet(e.target.value)} style={{ width: '100%', minHeight: 44, padding: '0 12px', color: '#fff', background: '#102743', border: '1px solid rgba(145,181,220,.25)', borderRadius: 7 }}>
+              {tabs.map((tab) => <option key={tab.sheetId} value={tab.name}>{tab.name}</option>)}
+            </select>
+          </label>
           <p style={{ color: '#9db4d1', fontSize: 12, margin: '10px 0' }}>선택한 시트에서 국내 종목·수량·매입가·예수금·투자원금을 읽습니다.</p>
           <button className="primary-button" type="button" disabled={!selectedSheet || saving} onClick={async () => {
             setSaving(true); setError('');
