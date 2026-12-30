@@ -60,7 +60,8 @@ async function fetchYahooDividend(ticker) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  // Do not cache failures: transient upstream errors must be retryable.\n  res.setHeader('Cache-Control', 'no-store');
+  // Do not cache failures: transient upstream errors must be retryable.
+  res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -85,7 +86,13 @@ export default async function handler(req, res) {
       }
       return res.json(result);
     }
-  } catch {
-    return res.json({ dps: null, paymentMonths: [], source: 'error' });
+  } catch (error) {
+    console.error('[dividend-info] handler failed', { code, market, error: String(error?.stack || error) });
+    return res.status(200).json({
+      dps: null,
+      paymentMonths: [],
+      source: 'error',
+      diagnostics: [String(error?.message || error)],
+    });
   }
 }
