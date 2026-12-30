@@ -44,9 +44,9 @@ jobs:
               const rawCode=cell(rows[i],1),rawShares=cell(rows[i],2),rawAverage=cell(rows[i],3);
               if(rawCode==null&&rawShares==null&&rawAverage==null&&!label) break;
               if(rawCode==null&&rawShares==null&&rawAverage==null) continue;
-              if(rawCode==null||rawShares==null||rawAverage==null||!label) throw new Error(`incomplete row ${i+1}: ${label}`);
-              const codeText=String(rawCode).trim();
-              const code=/^\\d+$/.test(codeText)?codeText.padStart(6,'0'):codeText;
+              if(rawShares==null||rawAverage==null||!label) throw new Error(`incomplete row ${i+1}: ${label}`);
+              const codeText=rawCode==null?'':String(rawCode).trim();
+              const code=codeText?(/^\\d+$/.test(codeText)?codeText.padStart(6,'0'):codeText):null;
               const shares=numeric(rawShares,'shares'),averagePrice=numeric(rawAverage,'average');
               if(shares<=0||averagePrice<=0) throw new Error(`nonpositive row ${i+1}`);
               holdings.push({code,name:label,shares,averagePrice});
@@ -54,7 +54,7 @@ jobs:
             if(!holdings.length) throw new Error('no holdings');
             if(cashBalance==null||totalContribution==null) throw new Error('cash or contribution missing');
             const seen=new Set();
-            for(const h of holdings){if(seen.has(h.code))throw new Error('duplicate '+h.code);seen.add(h.code);}
+            for(const h of holdings){if(h.code&&seen.has(h.code))throw new Error('duplicate '+h.code);if(h.code)seen.add(h.code);}
             return {sheet,count:holdings.length,cashBalance,totalContribution,holdings};
           }
           const id='1t93-UDMWsI4ebNQzXiqwFfchHb4InR08fr8yupZKdLo';
@@ -70,6 +70,6 @@ jobs:
             if(start<0||end<=start)throw new Error(sheet+': invalid gviz response');
             const payload=JSON.parse(body.slice(start,end+1));
             const parsed=parseSheetPayload(payload,sheet);
-            console.log('PARSE_OK:',JSON.stringify({...parsed,holdings:parsed.holdings.slice(0,3)}));
+            console.log('PARSE_OK:',JSON.stringify(parsed));
           }
           NODE
