@@ -47,11 +47,11 @@ function parseSheetPayload(payload, sheet) {
     const rawAverage = cell(rows[i], 3);
     if (rawCode == null && rawShares == null && rawAverage == null && !label) break;
     if (rawCode == null && rawShares == null && rawAverage == null) continue;
-    if (rawCode == null || rawShares == null || rawAverage == null || !label) {
+    if (rawShares == null || rawAverage == null || !label) {
       throw new Error(`시트의 ${i + 1}행 잔고 정보가 불완전합니다.`);
     }
-    const codeText = String(rawCode).trim();
-    const code = /^\d+$/.test(codeText) ? codeText.padStart(6, '0') : codeText;
+    const codeText = rawCode == null ? '' : String(rawCode).trim();
+    const code = codeText ? (/^\d+$/.test(codeText) ? codeText.padStart(6, '0') : codeText) : null;
     const shares = numeric(rawShares, `${i + 1}행 보유수량`);
     const averagePrice = numeric(rawAverage, `${i + 1}행 매입가`);
     if (shares <= 0 || averagePrice <= 0) throw new Error(`시트의 ${i + 1}행 잔고 값이 0 이하입니다.`);
@@ -65,8 +65,8 @@ function parseSheetPayload(payload, sheet) {
   if (cashBalance < 0 || totalContribution < 0) throw new Error('예수금 또는 투자원금이 음수입니다.');
   const seen = new Set();
   for (const holding of holdings) {
-    if (seen.has(holding.code)) throw new Error(`종목코드 ${holding.code}가 중복되어 있습니다.`);
-    seen.add(holding.code);
+    if (holding.code && seen.has(holding.code)) throw new Error(`종목코드 ${holding.code}가 중복되어 있습니다.`);
+    if (holding.code) seen.add(holding.code);
   }
   return { sheet, holdings, cashBalance, totalContribution, updatedAt: new Date().toISOString() };
 }
