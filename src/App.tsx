@@ -476,6 +476,8 @@ function ProfileSelectScreen({
   onAddProfile: (name: string) => void;
   onRenameProfile: (id: string, name: string) => void;
   onDeleteProfile: (id: string) => void;
+  onSyncGoogleSheets: () => void;
+  sheetSyncStatus: string;
 }) {
   const [addingNew, setAddingNew] = useState(false);
   const [newName, setNewName] = useState('');
@@ -697,6 +699,8 @@ function AppHeader({
   onAddProfile,
   onRenameProfile,
   onDeleteProfile,
+  onSyncGoogleSheets,
+  sheetSyncStatus,
 }: {
   activeMenu: MenuKey;
   onChangeMenu: (menu: MenuKey) => void;
@@ -843,6 +847,15 @@ function AppHeader({
                 프로필 관리
               </button>
               <div className="dropdown-divider" />
+              <button
+                type="button"
+                className="menu-util-btn"
+                onClick={onSyncGoogleSheets}
+              >
+                <RefreshCw size={15} />
+                구글 시트 동기화
+                <span style={{ marginLeft: 'auto', fontSize: 10, opacity: 0.75 }}>{sheetSyncStatus}</span>
+              </button>
               <button
                 type="button"
                 className="menu-util-btn"
@@ -4760,6 +4773,8 @@ export default function App() {
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [activeMenu, setActiveMenu] = useState<MenuKey>('live');
   const [secretMode, setSecretMode] = useState(false);
+  const [sheetSyncStatus, setSheetSyncStatus] = useState('대기');
+  const sheetSyncRunningRef = useRef(false);
   const backupFileRef = useRef<HTMLInputElement>(null);
 
   // 프로필이 1개면 자동 선택
@@ -4864,90 +4879,99 @@ export default function App() {
   // ─── Google Sheets 자동 동기화 ──────────────────────────────────────────
   const rootDataRef = useRef(rootData);
   rootDataRef.current = rootData;
-  const sheetSyncRunningRef = useRef(false);
+
+  const syncGoogleSheets = async () => {
+    if (sheetSyncRunningRef.current) return;
+    sheetSyncRunningRef.current = true;
+    setSheetSyncStatus('조회 중…');
+    try {
+      const results = await Promise.allSettled([
+        fetchGoogleSheetPortfolio('우리계좌'),
+        fetchGoogleSheetPortfolio('부모님계좌'),
+      ]);
+      const incoming = new Map<string, Awaited<ReturnType<typeof fetchGoogleSheetPortfolio>>>();
+      if (results[0].status === 'fulfilled') incoming.set('에이스', results[0].value);
+      if (results[1].status === 'fulfilled') incoming.set('마더파더', results[1].value);
+
+      if (incoming.size === 0) {
+        const reasons = results.map((result) => result.status === 'rejected'
+          ? (result.reason instanceof Error ? result.reason.message : String(result.reason))
+          : '').filter(Boolean);
+        setSheetSyncStatus('실패');
+        alert(`구글 시트 동기화 실패\\n${reasons.join('\\n') || '응답을 받지 못했습니다.'}`);
+        return;
+      }
+
+      const current = rootDataRef.current;
+      let changed = false;
+      const matchedProfiles = new Set<string>();
+      const next: RootData = {
+        ...current,
+        profiles: current.profiles.map((profile) => {
+          const profileName = profile.name.trim();
+          const sheetData = incoming.get(profileName);
+          if (!sheetData) return profile;
+          matchedProfiles.add(profileName);
+          const existingByCode = new Map(profile.domestic.holdings.map((holding) => [holding.code, holding]));
+          const holdings: Holding[] = sheetData.holdings.map((item) => {
+            const existing = existingByCode.get(item.code);
+            return existing
+              ? { ...existing, name: item.name, shares: item.shares, averagePrice: item.averagePrice, quoteError: undefined }
+              : {
+                  id: crypto.randomUUID(), code: item.code, name: item.name,
+                  shares: item.shares, averagePrice: item.averagePrice,
+                  currentPrice: null, change: null, changeRate: null,
+                  lastPriceAt: null, priceSource: null,
+                };
+          });
+          changed = true;
+          return {
+            ...profile,
+            domestic: {
+              ...profile.domestic,
+              holdings,
+              account: {
+                ...profile.domestic.account,
+                cashBalance: sheetData.cashBalance,
+                totalContribution: sheetData.totalContribution,
+              },
+            },
+          };
+        }),
+      };
+
+      if (changed) {
+        rootDataRef.current = next;
+        setRootData(next);
+        if (activePin) saveEncrypted(next, activePin);
+        else saveRootData(next);
+      }
+      const missing = [...incoming.keys()].filter((name) => !matchedProfiles.has(name));
+      const failedSheets = results.map((result, index) => result.status === 'rejected'
+        ? (index === 0 ? '우리계좌' : '부모님계좌') : '').filter(Boolean);
+      const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+      setSheetSyncStatus(failedSheets.length || missing.length ? '일부 확인 필요' : `완료 ${time}`);
+      if (missing.length) {
+        alert(`시트 데이터는 읽었지만 PortView 프로필을 찾지 못했습니다: ${missing.join(', ')}\\n프로필 이름을 에이스 / 마더파더로 맞춰 주세요.`);
+      } else if (failedSheets.length) {
+        alert(`일부 시트 조회 실패: ${failedSheets.join(', ')}\\n정상 조회된 프로필만 반영했습니다.`);
+      }
+    } catch (error) {
+      console.error('[PortView] Google Sheets sync error', error);
+      setSheetSyncStatus('실패');
+      alert(error instanceof Error ? error.message : '구글 시트 동기화 중 오류가 발생했습니다.');
+    } finally {
+      sheetSyncRunningRef.current = false;
+    }
+  };
 
   useEffect(() => {
     if (!unlocked || !activeProfileId) return;
-    const syncSheets = async () => {
-      if (sheetSyncRunningRef.current) return;
-      sheetSyncRunningRef.current = true;
-      try {
-        const results = await Promise.allSettled([
-          fetchGoogleSheetPortfolio('우리계좌'),
-          fetchGoogleSheetPortfolio('부모님계좌'),
-        ]);
-        const incoming = new Map<string, Awaited<ReturnType<typeof fetchGoogleSheetPortfolio>>>();
-        if (results[0].status === 'fulfilled') incoming.set('에이스', results[0].value);
-        if (results[1].status === 'fulfilled') incoming.set('마더파더', results[1].value);
-
-        if (incoming.size === 0) {
-          console.warn('[PortView] Google Sheets 자동 동기화 실패', results);
-          return;
-        }
-
-        const current = rootDataRef.current;
-        let changed = false;
-        const next: RootData = {
-          ...current,
-          profiles: current.profiles.map((profile) => {
-            const sheetData = incoming.get(profile.name.trim());
-            if (!sheetData) return profile;
-
-            const existingByCode = new Map(profile.domestic.holdings.map((holding) => [holding.code, holding]));
-            const holdings: Holding[] = sheetData.holdings.map((item) => {
-              const existing = existingByCode.get(item.code);
-              return existing
-                ? { ...existing, name: item.name, shares: item.shares, averagePrice: item.averagePrice, quoteError: undefined }
-                : {
-                    id: crypto.randomUUID(),
-                    code: item.code,
-                    name: item.name,
-                    shares: item.shares,
-                    averagePrice: item.averagePrice,
-                    currentPrice: null,
-                    change: null,
-                    changeRate: null,
-                    lastPriceAt: null,
-                    priceSource: null,
-                  };
-            });
-
-            changed = true;
-            return {
-              ...profile,
-              domestic: {
-                ...profile.domestic,
-                holdings,
-                account: {
-                  ...profile.domestic.account,
-                  cashBalance: sheetData.cashBalance,
-                  totalContribution: sheetData.totalContribution,
-                },
-              },
-            };
-          }),
-        };
-
-        if (changed) {
-          rootDataRef.current = next;
-          setRootData(next);
-          if (activePin) saveEncrypted(next, activePin);
-          else saveRootData(next);
-        }
-      } catch (error) {
-        console.warn('[PortView] Google Sheets 자동 동기화 오류', error);
-      } finally {
-        sheetSyncRunningRef.current = false;
-      }
-    };
-
-    void syncSheets();
-    const timer = window.setInterval(() => { void syncSheets(); }, 5 * 60 * 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
+    void syncGoogleSheets();
+    const timer = window.setInterval(() => { void syncGoogleSheets(); }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
   }, [unlocked, activeProfileId, activePin]);
-  // ──────────────────────────────────────────────────────────────────────────
+
 
   const persistPassword = (nextAccountData: AppData) => {
     // PIN은 전체 앱 공통 — 모든 프로필의 password 동기화
@@ -5097,7 +5121,9 @@ export default function App() {
         activeProfileName={activeProfile.name}
         activeProfileId={activeProfile.id}
         profiles={profiles}
-        onAddProfile={(name) => {
+        onSyncGoogleSheets={() => { void syncGoogleSheets(); }}
+        sheetSyncStatus={sheetSyncStatus}
+        onAddProfile={(name) => {}
           const newId = String(Date.now());
           const pin = profiles[0].domestic.password;
           const newProfile: Profile = {
