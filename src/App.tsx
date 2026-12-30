@@ -4961,11 +4961,16 @@ export default function App() {
         profiles: current.profiles.map((profile) => {
           if (profile.id !== profileId) return profile;
           const existingByCode = new Map(profile.domestic.holdings.map((holding) => [holding.code, holding]));
+          const normalizeName = (value: string) => value.replace(/\\s+/g, '').toLocaleLowerCase();
+          const existingByName = new Map(profile.domestic.holdings.map((holding) => [normalizeName(holding.name), holding]));
           const holdings: Holding[] = sheetData.holdings.map((item) => {
-            const existing = existingByCode.get(item.code);
+            const existing = (item.code ? existingByCode.get(item.code) : undefined)
+              ?? existingByName.get(normalizeName(item.name));
+            const code = item.code || existing?.code;
+            if (!code) throw new Error(`'${item.name}' 종목코드가 시트에 없고 기존 프로필에서도 찾지 못했습니다. 종목코드를 입력해 주세요.`);
             return existing
-              ? { ...existing, name: item.name, shares: item.shares, averagePrice: item.averagePrice, quoteError: undefined }
-              : { id: crypto.randomUUID(), code: item.code, name: item.name, shares: item.shares, averagePrice: item.averagePrice,
+              ? { ...existing, code, name: item.name, shares: item.shares, averagePrice: item.averagePrice, quoteError: undefined }
+              : { id: crypto.randomUUID(), code, name: item.name, shares: item.shares, averagePrice: item.averagePrice,
                   currentPrice: null, change: null, changeRate: null, lastPriceAt: null, priceSource: null };
           });
           return { ...profile, domestic: { ...profile.domestic, holdings,
