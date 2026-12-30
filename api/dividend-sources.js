@@ -5,12 +5,12 @@ const HEADERS = {
 };
 
 const KNOWN_OFFICIAL_URLS = {
-  '473330': ['sol', 'https://www.soletf.com/ko/fund/etf/211044?tabIndex=1'],
+  '473330': ['sol', 'https://www.soletf.co.kr/ko/fund/etf/211044?tabIndex=1'],
   '360750': ['tiger', 'https://investments.miraeasset.com/tigeretf/ko/product/search/detail/index.do?ksdFund=KR7360750004'],
   '483290': ['kodex', 'https://www.samsungfund.com/etf/product/view.do?id=2ETFN1'],
   '402970': ['ace', 'https://www.aceetf.co.kr/fund/K55101DN4471'],
-  '475720': ['rise', 'https://www.riseetf.co.kr/prod/finderDetail/44G3?searchFlag=viewtab2'],
-  '490590': ['rise', 'https://www.riseetf.co.kr/prod/finderDetail/44H1?searchFlag=viewtab2'],
+  '475720': ['rise', 'https://riseetf.co.kr/prod/finderDetail/44G3'],
+  '490590': ['rise', 'https://riseetf.co.kr/prod/finderDetail/44H1'],
 };
 
 export function normalizeDate(value) {
@@ -54,10 +54,21 @@ export function parseDividendTable(html, code, source, options = {}) {
     if (dps) rows.push({ recordDate: dates[0], payDate: dates[1], dps });
   }
 
-  // Some official pages use definition lists rather than tables.
+  // Some managers render distribution history as div/list text rather than <tr>.
+  // Parse adjacent date-date-amount triples from visible page text as a fallback.
   if (!rows.length) {
-    const pattern = /(20\d{2}[./-]\d{1,2}[./-]\d{1,2})[\s\S]{0,180}?(20\d{2}[./-]\d{1,2}[./-]\d{1,2})[\s\S]{0,180}?분배금액[^\d]{0,30}([\d,]+)(?:\s*원)?/gi;
-    for (const match of String(html).matchAll(pattern)) {
+    const date = String.raw`20\d{2}[./-]\d{1,2}[./-]\d{1,2}`;
+    const pattern = new RegExp(`(${date})\\s+(${date})\\s+(?:분배금액\\s*)?([\\d,]+)(?:\\s*원)?`, 'gi');
+    for (const match of pageText.matchAll(pattern)) {
+      const dps = parsePositiveAmount(match[3]);
+      if (dps) rows.push({ recordDate: normalizeDate(match[1]), payDate: normalizeDate(match[2]), dps });
+    }
+  }
+
+  // Handle layouts that insert short labels between the two dates and amount.
+  if (!rows.length) {
+    const pattern = /(20\d{2}[./-]\d{1,2}[./-]\d{1,2})[\s\S]{0,100}?(20\d{2}[./-]\d{1,2}[./-]\d{1,2})[\s\S]{0,120}?([\d,]+)\s*원/gi;
+    for (const match of pageText.matchAll(pattern)) {
       const dps = parsePositiveAmount(match[3]);
       if (dps) rows.push({ recordDate: normalizeDate(match[1]), payDate: normalizeDate(match[2]), dps });
     }
