@@ -107,3 +107,19 @@ export async function logClientError(payload: unknown): Promise<void> {
     // Logging must never block the app.
   }
 }
+
+export interface GoogleSheetPortfolio {
+  sheet: string;
+  holdings: Array<{ code: string; name: string; shares: number; averagePrice: number }>;
+  cashBalance: number;
+  totalContribution: number;
+  updatedAt: string;
+}
+
+export async function fetchGoogleSheetPortfolio(sheet: '우리계좌' | '부모님계좌'): Promise<GoogleSheetPortfolio> {
+  const params = new URLSearchParams({ sheet });
+  const response = await fetch(`${API_BASE}/api/google-sheets-sync?${params}`, { cache: 'no-store' });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload?.message || '구글 스프레드시트 동기화에 실패했습니다.');
+  return payload as GoogleSheetPortfolio;
+}
