@@ -70,8 +70,8 @@ function parseSheetPayload(payload, sheet) {
 function extractTabs(html) {
   const tabs = new Map();
   const patterns = [
-    /"sheetId"\\s*:\\s*(\\d+)[\\s\\S]{0,10000}?"title"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"/g,
-    /"title"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"[\\s\\S]{0,10000}?"sheetId"\\s*:\\s*(\\d+)/g,
+    /"sheetId"\s*:\s*(\d+)[\s\S]{0,10000}?"title"\s*:\s*"((?:\\.|[^"\\])*)"/g,
+    /"title"\s*:\s*"((?:\\.|[^"\\])*)"[\s\S]{0,10000}?"sheetId"\s*:\s*(\d+)/g,
   ];
 
   for (const match of html.matchAll(patterns[0])) {
