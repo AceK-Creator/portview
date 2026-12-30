@@ -95,11 +95,17 @@ export interface AppData {
   weeklySnapshots?: WeeklySnapshot[];
 }
 
+export interface GoogleSheetsConnection {
+  spreadsheetId: string;
+  sheetName: string;
+}
+
 export interface Profile {
   id: string;
   name: string;
   domestic: AppData;
   overseas: AppData;
+  googleSheetsConnection?: GoogleSheetsConnection;
 }
 
 export interface RootData {
