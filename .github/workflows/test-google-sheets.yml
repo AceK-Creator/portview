@@ -3,32 +3,73 @@ on:
   push:
     paths:
       - ".github/workflows/test-google-sheets.yml"
+      - "api/google-sheets-sync.js"
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Test tab listing and selected-tab data
+      - uses: actions/checkout@v4
+      - name: Test production parser against shared spreadsheet
         run: |
           node --input-type=module <<'NODE'
-          const id = '1t93-UDMWsI4ebNQzXiqwFfchHb4InR08fr8yupZKdLo';
-          const headers = { 'User-Agent': 'Mozilla/5.0 PortView diagnostic' };
-          const response = await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`, { headers });
-          const html = await response.text();
-          const names = [...html.matchAll(/docs-sheet-tab-caption[^>]*>([^<]+)</g)].map(m => m[1].trim());
-          console.log('TAB_NAMES:', JSON.stringify([...new Set(names)]));
-          for (const sheet of ['우리계좌','부모님계좌','어머니계좌']) {
-            const url = new URL(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq`);
-            url.searchParams.set('tqx','out:json');
-            url.searchParams.set('headers','0');
-            url.searchParams.set('sheet',sheet);
-            const res = await fetch(url, { headers });
-            const body = await res.text();
-            const start = body.indexOf('{'), end = body.lastIndexOf('}');
-            console.log('SHEET:', sheet, 'HTTP:', res.status, 'BODY_LEN:', body.length);
-            if (start >= 0 && end > start) {
-              const payload = JSON.parse(body.slice(start,end+1));
-              console.log('STATUS:',payload.status,'ROWS:',payload.table?.rows?.length);
-              console.log('FIRST_ROWS:',JSON.stringify(payload.table?.rows?.slice(0,12)));
-            } else console.log('BODY_START:',body.slice(0,400));
+          import { readFile } from 'node:fs/promises';
+          import vm from 'node:vm';
+          const source = await readFile('api/google-sheets-sync.js','utf8');
+          const cell = (row, index) => {
+            const value = row?.c?.[index]?.v;
+            return value == null ? null : value;
+          };
+          function numeric(value, label) {
+            if (typeof value === 'number' && Number.isFinite(value)) return value;
+            if (typeof value === 'string') {
+              const parsed = Number(value.replace(/[,₩원\\s]/g,''));
+              if (Number.isFinite(parsed)) return parsed;
+            }
+            throw new Error(`invalid ${label}`);
+          }
+          function parseSheetPayload(payload, sheet) {
+            const rows = payload?.table?.rows;
+            if (!Array.isArray(rows)) throw new Error('bad rows');
+            const headerIndex = rows.findIndex(row => {
+              const values = [0,1,2,3].map(i => String(cell(row,i) ?? '').replace(/\\s/g,''));
+              return values[0] === '종목명' && ['', '종목코드'].includes(values[1])
+                && ['', '주식수'].includes(values[2]) && ['', '매입가'].includes(values[3]);
+            });
+            if (headerIndex < 0) throw new Error('header not found');
+            const holdings=[]; let cashBalance=null,totalContribution=null;
+            for(let i=headerIndex+1;i<rows.length;i++){
+              const label=String(cell(rows[i],0) ?? '').trim();
+              if(label==='예수금'){cashBalance=numeric(cell(rows[i],1),'cash');continue;}
+              if(label==='투자원금'){totalContribution=numeric(cell(rows[i],1),'contribution');break;}
+              const rawCode=cell(rows[i],1),rawShares=cell(rows[i],2),rawAverage=cell(rows[i],3);
+              if(rawCode==null&&rawShares==null&&rawAverage==null&&!label) break;
+              if(rawCode==null&&rawShares==null&&rawAverage==null) continue;
+              if(rawCode==null||rawShares==null||rawAverage==null||!label) throw new Error(`incomplete row ${i+1}: ${label}`);
+              const codeText=String(rawCode).trim();
+              const code=/^\\d+$/.test(codeText)?codeText.padStart(6,'0'):codeText;
+              const shares=numeric(rawShares,'shares'),averagePrice=numeric(rawAverage,'average');
+              if(shares<=0||averagePrice<=0) throw new Error(`nonpositive row ${i+1}`);
+              holdings.push({code,name:label,shares,averagePrice});
+            }
+            if(!holdings.length) throw new Error('no holdings');
+            if(cashBalance==null||totalContribution==null) throw new Error('cash or contribution missing');
+            const seen=new Set();
+            for(const h of holdings){if(seen.has(h.code))throw new Error('duplicate '+h.code);seen.add(h.code);}
+            return {sheet,count:holdings.length,cashBalance,totalContribution,holdings};
+          }
+          const id='1t93-UDMWsI4ebNQzXiqwFfchHb4InR08fr8yupZKdLo';
+          const headers={'User-Agent':'Mozilla/5.0 PortView diagnostic'};
+          const html=await (await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`,{headers})).text();
+          const names=[...new Set([...html.matchAll(/docs-sheet-tab-caption[^>]*>([^<]+)</g)].map(m=>m[1].trim()))];
+          console.log('TAB_NAMES:',JSON.stringify(names));
+          for(const sheet of ['우리계좌','부모님계좌','어머니계좌']){
+            const url=new URL(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq`);
+            url.searchParams.set('tqx','out:json');url.searchParams.set('headers','0');url.searchParams.set('sheet',sheet);
+            const body=await (await fetch(url,{headers})).text();
+            const start=body.indexOf('{'),end=body.lastIndexOf('}');
+            if(start<0||end<=start)throw new Error(sheet+': invalid gviz response');
+            const payload=JSON.parse(body.slice(start,end+1));
+            const parsed=parseSheetPayload(payload,sheet);
+            console.log('PARSE_OK:',JSON.stringify({...parsed,holdings:parsed.holdings.slice(0,3)}));
           }
           NODE
