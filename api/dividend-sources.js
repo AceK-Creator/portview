@@ -120,6 +120,35 @@ export async function fetchKnownOfficialDividend(code, fetchImpl = globalThis.fe
   return parseDividendTable(html, code, `${manager}-official`, { requireCodeMatch: false });
 }
 
+export async function fetchKoreaChartsDividend(code, fetchImpl = globalThis.fetch) {
+  const html = await fetchHtml(`https://finance.koreacharts.com/etf/${encodeURIComponent(code)}.html`, fetchImpl);
+  const pageText = textContent(html);
+  const rows = [];
+
+  // KoreaCharts displays KSD-sourced payment history as cards rather than table rows.
+  const cardPattern = /분배\\s*기준일\\s*(20\\d{2}-\\d{2}-\\d{2})[\\s\\S]{0,260}?1좌당\\s*([\\d,]+)원[\\s\\S]{0,180}?(?:실제\\s*지급일|지급일)\\s*:?\\s*(20\\d{2}-\\d{2}-\\d{2})/gi;
+  for (const match of pageText.matchAll(cardPattern)) {
+    const dps = parsePositiveAmount(match[2]);
+    if (dps) rows.push({ recordDate: match[1], payDate: match[3], dps });
+  }
+
+  // Also support the compact summary sentence: 지급일 YYYY-MM-DD (기준일 YYYY-MM-DD) 1좌당 N원.
+  const summaryPattern = /지급일\\s*(20\\d{2}-\\d{2}-\\d{2})\\s*\\(기준일\\s*(20\\d{2}-\\d{2}-\\d{2})\\)[\\s\\S]{0,60}?1좌당\\s*([\\d,]+)원/gi;
+  for (const match of pageText.matchAll(summaryPattern)) {
+    const dps = parsePositiveAmount(match[3]);
+    if (dps) rows.push({ recordDate: match[2], payDate: match[1], dps });
+  }
+
+  rows.sort((a, b) => b.recordDate.localeCompare(a.recordDate));
+  const latest = rows[0];
+  if (!latest) return null;
+  return {
+    ...latest,
+    paymentMonths: [...new Set(rows.map((row) => Number(row.payDate.slice(5, 7))))].sort((a, b) => a - b),
+    source: 'koreacharts',
+  };
+}
+
 export async function fetchEtfExplorerDividend(code, fetchImpl = globalThis.fetch) {
   const html = await fetchHtml(`https://etfexplorer.io/etf/${encodeURIComponent(code)}`, fetchImpl);
   return parseDividendTable(html, code, 'etf-explorer');
@@ -128,6 +157,7 @@ export async function fetchEtfExplorerDividend(code, fetchImpl = globalThis.fetc
 export async function fetchDomesticDividend(code, options = {}) {
   const officialFetchers = options.officialFetchers || [() => fetchKnownOfficialDividend(code)];
   const explorerFetcher = options.explorerFetcher || fetchEtfExplorerDividend;
+  const secondaryFetcher = options.secondaryFetcher || fetchKoreaChartsDividend;
 
   // Run official and fallback sources concurrently so a slow official site cannot
   // consume the entire serverless-function budget before the fallback starts.
@@ -138,8 +168,12 @@ export async function fetchDomesticDividend(code, options = {}) {
     .then(() => explorerFetcher(code))
     .then((result) => ({ status: 'fulfilled', value: result }))
     .catch((reason) => ({ status: 'rejected', reason }));
+  const secondaryPromise = Promise.resolve()
+    .then(() => secondaryFetcher(code))
+    .then((result) => ({ status: 'fulfilled', value: result }))
+    .catch((reason) => ({ status: 'rejected', reason }));
 
-  const [officialResults, explorerResult] = await Promise.all([officialPromise, explorerPromise]);
+  const [officialResults, explorerResult, secondaryResult] = await Promise.all([officialPromise, explorerPromise, secondaryPromise]);
 
   // Keep the official source as the preferred source when it returns valid data.
   for (const settled of officialResults) {
@@ -148,10 +182,14 @@ export async function fetchDomesticDividend(code, options = {}) {
   if (explorerResult.status === 'fulfilled' && explorerResult.value?.dps > 0) {
     return explorerResult.value;
   }
+  if (secondaryResult.status === 'fulfilled' && secondaryResult.value?.dps > 0) {
+    return secondaryResult.value;
+  }
 
   const failures = [
     ...officialResults.map((item) => item.status === 'rejected' ? String(item.reason?.message || item.reason) : 'no-usable-data'),
     explorerResult.status === 'rejected' ? String(explorerResult.reason?.message || explorerResult.reason) : 'no-usable-data',
+    secondaryResult.status === 'rejected' ? String(secondaryResult.reason?.message || secondaryResult.reason) : 'no-usable-data',
   ];
   return {
     dps: null,
