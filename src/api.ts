@@ -110,7 +110,7 @@ export async function logClientError(payload: unknown): Promise<void> {
 
 export interface GoogleSheetPortfolio {
   sheet: string;
-  holdings: Array<{ code: string; name: string; shares: number; averagePrice: number }>;
+  holdings: Array<{ code: string | null; name: string; shares: number; averagePrice: number }>;
   cashBalance: number;
   totalContribution: number;
   updatedAt: string;
