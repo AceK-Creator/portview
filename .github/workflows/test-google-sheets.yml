@@ -1,0 +1,40 @@
+name: Test Google Sheets access
+on:
+  push:
+    paths:
+      - ".github/workflows/test-google-sheets.yml"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch public spreadsheet and inspect tab metadata
+        run: |
+          node --input-type=module <<'NODE'
+          const id = '1t93-UDMWsI4ebNQzXiqwFfchHb4InR08fr8yupZKdLo';
+          const url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+          const response = await fetch(url, {
+            headers: { 'User-Agent': 'Mozilla/5.0 PortView diagnostic' },
+            redirect: 'follow'
+          });
+          const html = await response.text();
+          console.log('HTTP_STATUS:', response.status);
+          console.log('FINAL_URL:', response.url);
+          console.log('CONTENT_TYPE:', response.headers.get('content-type'));
+          console.log('BODY_LENGTH:', html.length);
+          console.log('BODY_START:', html.slice(0, 500).replace(/\\s+/g, ' '));
+          const tabs = new Map();
+          const patterns = [
+            /["']?sheetId["']?\\s*:\\s*(\\d+)[\\s\\S]{0,20000}?["']?title["']?\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"/g,
+            /["']?title["']?\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"[` + String.raw`[\\s\\S]{0,20000}?["']?sheetId["']?\\s*:\\s*(\\d+)/g,
+          ];
+          for (const m of html.matchAll(patterns[0])) tabs.set(Number(m[1]), m[2]);
+          for (const m of html.matchAll(patterns[1])) tabs.set(Number(m[2]), m[1]);
+          const objectPattern = /sheetId\\s*:\\s*(\\d+)[\\s\\S]{0,20000}?title\\s*:\\s*'([^']+)'/g;
+          for (const m of html.matchAll(objectPattern)) tabs.set(Number(m[1]), m[2]);
+          console.log('EXTRACTED_TABS:', JSON.stringify([...tabs.entries()]));
+          console.log('SHEETID_OCCURRENCES:', (html.match(/sheetId/g) || []).length);
+          console.log('TITLE_OCCURRENCES:', (html.match(/title/g) || []).length);
+          const pos = html.indexOf('sheetId');
+          if (pos >= 0) console.log('SHEETID_CONTEXT:', html.slice(Math.max(0,pos-300), pos+1200));
+          if (!response.ok) process.exitCode = 1;
+          NODE
