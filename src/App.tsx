@@ -4868,8 +4868,6 @@ export default function App() {
 
   useEffect(() => {
     if (!unlocked || !activeProfileId) return;
-    let cancelled = false;
-
     const syncSheets = async () => {
       if (sheetSyncRunningRef.current) return;
       sheetSyncRunningRef.current = true;
@@ -4878,8 +4876,6 @@ export default function App() {
           fetchGoogleSheetPortfolio('우리계좌'),
           fetchGoogleSheetPortfolio('부모님계좌'),
         ]);
-        if (cancelled) return;
-
         const incoming = new Map<string, Awaited<ReturnType<typeof fetchGoogleSheetPortfolio>>>();
         if (results[0].status === 'fulfilled') incoming.set('에이스', results[0].value);
         if (results[1].status === 'fulfilled') incoming.set('마더파더', results[1].value);
@@ -4948,7 +4944,6 @@ export default function App() {
     void syncSheets();
     const timer = window.setInterval(() => { void syncSheets(); }, 5 * 60 * 1000);
     return () => {
-      cancelled = true;
       window.clearInterval(timer);
     };
   }, [unlocked, activeProfileId, activePin]);
