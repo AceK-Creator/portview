@@ -1,5 +1,8 @@
 function cell(row, index) {
-  const value = row?.c?.[index]?.v;
+  const item = row?.c?.[index];
+  // Google Visualization may expose a formatted cell value (f) even when
+  // the underlying value (v) is null. Preserve the visible spreadsheet value.
+  const value = item?.v ?? item?.f;
   return value == null ? null : value;
 }
 
