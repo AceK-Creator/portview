@@ -126,14 +126,14 @@ export async function fetchKoreaChartsDividend(code, fetchImpl = globalThis.fetc
   const rows = [];
 
   // KoreaCharts displays KSD-sourced payment history as cards rather than table rows.
-  const cardPattern = /분배\\s*기준일\\s*(20\\d{2}-\\d{2}-\\d{2})[\\s\\S]{0,260}?1좌당\\s*([\\d,]+)원[\\s\\S]{0,180}?(?:실제\\s*지급일|지급일)\\s*:?\\s*(20\\d{2}-\\d{2}-\\d{2})/gi;
+  const cardPattern = /분배\s*기준일\s*(20\d{2}-\d{2}-\d{2})[\s\S]{0,260}?1좌당\s*([\d,]+)원[\s\S]{0,180}?(?:실제\s*지급일|지급일)\s*:?\s*(20\d{2}-\d{2}-\d{2})/gi;
   for (const match of pageText.matchAll(cardPattern)) {
     const dps = parsePositiveAmount(match[2]);
     if (dps) rows.push({ recordDate: match[1], payDate: match[3], dps });
   }
 
   // Also support the compact summary sentence: 지급일 YYYY-MM-DD (기준일 YYYY-MM-DD) 1좌당 N원.
-  const summaryPattern = /지급일\\s*(20\\d{2}-\\d{2}-\\d{2})\\s*\\(기준일\\s*(20\\d{2}-\\d{2}-\\d{2})\\)[\\s\\S]{0,60}?1좌당\\s*([\\d,]+)원/gi;
+  const summaryPattern = /지급일\s*(20\d{2}-\d{2}-\d{2})\s*\(기준일\s*(20\d{2}-\d{2}-\d{2})\)[\s\S]{0,60}?1좌당\s*([\d,]+)원/gi;
   for (const match of pageText.matchAll(summaryPattern)) {
     const dps = parsePositiveAmount(match[3]);
     if (dps) rows.push({ recordDate: match[2], payDate: match[1], dps });
