@@ -919,10 +919,13 @@ function AppHeader({
                 type="button"
                 className="menu-util-btn"
                 onClick={() => { onOpenGoogleSheets(); setOpen(false); }}
+                style={{ minHeight: 52, paddingTop: 6, paddingBottom: 6 }}
               >
                 <RefreshCw size={15} style={{ flexShrink: 0 }} />
-                <span style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>구글 시트 동기화</span>
-                <span style={{ marginLeft: 'auto', minWidth: 0, maxWidth: 76, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right', fontSize: 10, opacity: 0.75 }}>{sheetSyncStatus}</span>
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, minWidth: 0 }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>구글 시트 동기화</span>
+                  <span style={{ fontSize: 10, opacity: 0.75, whiteSpace: 'nowrap' }}>{sheetSyncStatus}</span>
+                </span>
               </button>
               <button
                 type="button"
