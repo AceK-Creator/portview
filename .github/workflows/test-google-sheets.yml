@@ -7,22 +7,28 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect Google Sheets published endpoints
+      - name: Test tab listing and selected-tab data
         run: |
           node --input-type=module <<'NODE'
           const id = '1t93-UDMWsI4ebNQzXiqwFfchHb4InR08fr8yupZKdLo';
           const headers = { 'User-Agent': 'Mozilla/5.0 PortView diagnostic' };
-          const page = await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`, { headers });
-          const html = await page.text();
-          console.log('EDIT_HTTP:', page.status, 'HTML_LENGTH:', html.length);
-          for (const token of ['sheetId','gridId','sheetName','sheetProperties','우리계좌','부모님계좌','gid=','gridProperties']) {
-            const indexes = [...html.matchAll(new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'))].map(m => m.index);
-            console.log('TOKEN', token, 'COUNT', indexes.length);
-            for (const i of indexes.slice(0,2)) console.log('CONTEXT', html.slice(Math.max(0,i-180), i+500).replace(/\\s+/g,' '));
+          const response = await fetch(`https://docs.google.com/spreadsheets/d/${id}/edit`, { headers });
+          const html = await response.text();
+          const names = [...html.matchAll(/docs-sheet-tab-caption[^>]*>([^<]+)</g)].map(m => m[1].trim());
+          console.log('TAB_NAMES:', JSON.stringify([...new Set(names)]));
+          for (const sheet of ['우리계좌','부모님계좌','어머니계좌']) {
+            const url = new URL(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq`);
+            url.searchParams.set('tqx','out:json');
+            url.searchParams.set('headers','0');
+            url.searchParams.set('sheet',sheet);
+            const res = await fetch(url, { headers });
+            const body = await res.text();
+            const start = body.indexOf('{'), end = body.lastIndexOf('}');
+            console.log('SHEET:', sheet, 'HTTP:', res.status, 'BODY_LEN:', body.length);
+            if (start >= 0 && end > start) {
+              const payload = JSON.parse(body.slice(start,end+1));
+              console.log('STATUS:',payload.status,'ROWS:',payload.table?.rows?.length);
+              console.log('FIRST_ROWS:',JSON.stringify(payload.table?.rows?.slice(0,12)));
+            } else console.log('BODY_START:',body.slice(0,400));
           }
-          const gvizUrl = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:json&headers=0`;
-          const gviz = await fetch(gvizUrl, { headers });
-          const body = await gviz.text();
-          console.log('GVIZ_HTTP:', gviz.status, 'TYPE:', gviz.headers.get('content-type'), 'LENGTH:', body.length);
-          console.log('GVIZ_START:', body.slice(0,2500).replace(/\\s+/g,' '));
           NODE
