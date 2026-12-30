@@ -16,7 +16,8 @@ jobs:
           import vm from 'node:vm';
           const source = await readFile('api/google-sheets-sync.js','utf8');
           const cell = (row, index) => {
-            const value = row?.c?.[index]?.v;
+            const item = row?.c?.[index];
+            const value = item?.v ?? item?.f;
             return value == null ? null : value;
           };
           function numeric(value, label) {
