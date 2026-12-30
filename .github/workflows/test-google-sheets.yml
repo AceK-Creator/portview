@@ -66,6 +66,13 @@ jobs:
           for(const sheet of ['우리계좌','부모님계좌']){
             const url=new URL(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq`);
             url.searchParams.set('tqx','out:json');url.searchParams.set('headers','0');url.searchParams.set('sheet',sheet);
+            const csvUrl = new URL(url);
+            csvUrl.searchParams.set('tqx','out:csv');
+            const csvBody = await (await fetch(csvUrl,{headers})).text();
+            if (sheet === '부모님계좌') {
+              const csvLines = csvBody.split(/\\r?\\n/);
+              console.log('CSV_SAMSUNG_LINES:', JSON.stringify(csvLines.filter(line => line.includes('삼성전자'))));
+            }
             const body=await (await fetch(url,{headers})).text();
             const start=body.indexOf('{'),end=body.lastIndexOf('}');
             if(start<0||end<=start)throw new Error(sheet+': invalid gviz response');
