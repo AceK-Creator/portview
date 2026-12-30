@@ -4898,7 +4898,7 @@ export default function App() {
           ? (result.reason instanceof Error ? result.reason.message : String(result.reason))
           : '').filter(Boolean);
         setSheetSyncStatus('실패');
-        alert(`구글 시트 동기화 실패\\n${reasons.join('\\n') || '응답을 받지 못했습니다.'}`);
+        alert(`구글 시트 동기화 실패\n${reasons.join('\n') || '응답을 받지 못했습니다.'}`);
         return;
       }
 
@@ -4952,9 +4952,9 @@ export default function App() {
       const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
       setSheetSyncStatus(failedSheets.length || missing.length ? '일부 확인 필요' : `완료 ${time}`);
       if (missing.length) {
-        alert(`시트 데이터는 읽었지만 PortView 프로필을 찾지 못했습니다: ${missing.join(', ')}\\n프로필 이름을 에이스 / 마더파더로 맞춰 주세요.`);
+        alert(`시트 데이터는 읽었지만 PortView 프로필을 찾지 못했습니다: ${missing.join(', ')}\n프로필 이름을 에이스 / 마더파더로 맞춰 주세요.`);
       } else if (failedSheets.length) {
-        alert(`일부 시트 조회 실패: ${failedSheets.join(', ')}\\n정상 조회된 프로필만 반영했습니다.`);
+        alert(`일부 시트 조회 실패: ${failedSheets.join(', ')}\n정상 조회된 프로필만 반영했습니다.`);
       }
     } catch (error) {
       console.error('[PortView] Google Sheets sync error', error);
