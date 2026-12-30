@@ -60,6 +60,7 @@ export default async function handler(req, res) {
   try {
     const url = new URL(`https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq`);
     url.searchParams.set('tqx', 'out:json');
+    url.searchParams.set('headers', '0');
     url.searchParams.set('sheet', sheet);
     const upstream = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 PortView/1.0', 'Cache-Control': 'no-cache' },
