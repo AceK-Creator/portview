@@ -72,9 +72,12 @@ jobs:
             const csvBody = await (await fetch(csvUrl,{headers})).text();
             if (sheet === '부모님계좌') {
               const directRangeUrl = new URL(`https://docs.google.com/spreadsheets/d/${id}/gviz/tq`);
-              directRangeUrl.searchParams.set('tqx','out:csv'); directRangeUrl.searchParams.set('sheet',sheet); directRangeUrl.searchParams.set('range','A8:D8'); directRangeUrl.searchParams.set('_cb',`${cacheBust}-range`);
-              const directRange = await (await fetch(directRangeUrl,{headers})).text();
-              console.log('PARENT_B8_DIRECT_RANGE:',JSON.stringify(directRange));
+              directRangeUrl.searchParams.set('tqx','out:json'); directRangeUrl.searchParams.set('headers','0'); directRangeUrl.searchParams.set('sheet',sheet); directRangeUrl.searchParams.set('range','A1:D10'); directRangeUrl.searchParams.set('_cb',`${cacheBust}-range`);
+              const directRangeBody = await (await fetch(directRangeUrl,{headers})).text();
+              const directRangeStart=directRangeBody.indexOf('{'),directRangeEnd=directRangeBody.lastIndexOf('}');
+              const directRangePayload=JSON.parse(directRangeBody.slice(directRangeStart,directRangeEnd+1));
+              console.log('PARENT_A1_D10_RAW:',JSON.stringify(directRangePayload.table.rows));
+              console.log('PARENT_A1_D10_PARSE:',JSON.stringify(parseSheetPayload(directRangePayload,sheet)));
               const csvLines = csvBody.split(/\\r?\\n/);
               console.log('CSV_SAMSUNG_LINES:', JSON.stringify(csvLines.filter(line => line.includes('삼성전자'))));
             }
