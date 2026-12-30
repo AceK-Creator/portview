@@ -72,7 +72,11 @@ jobs:
             const payload=JSON.parse(body.slice(start,end+1));
             if (sheet === '부모님계좌') {
               const samsung = payload.table.rows.find(row => String(row?.c?.[0]?.v ?? row?.c?.[0]?.f ?? '').trim() === '삼성전자');
-              console.log('SAMSUNG_RAW_CELLS:', JSON.stringify(samsung?.c?.slice(0,4) ?? null));
+              console.log('SAMSUNG_COLUMN_DEFS:', JSON.stringify(payload.table.cols));
+              const samsungIndex = payload.table.rows.findIndex(row => String(row?.c?.[0]?.v ?? row?.c?.[0]?.f ?? '').trim() === '삼성전자');
+              console.log('SAMSUNG_ROW_INDEX:', samsungIndex);
+              console.log('SAMSUNG_FULL_ROW:', JSON.stringify(payload.table.rows[samsungIndex] ?? null));
+              console.log('SAMSUNG_NEIGHBOR_ROWS:', JSON.stringify(payload.table.rows.slice(Math.max(0, samsungIndex - 1), samsungIndex + 2)));
             }
             const parsed=parseSheetPayload(payload,sheet);
             console.log('PARSE_OK:',JSON.stringify(parsed));
