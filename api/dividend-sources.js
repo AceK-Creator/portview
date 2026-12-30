@@ -36,9 +36,12 @@ function textContent(html) {
     .trim();
 }
 
-export function parseDividendTable(html, code, source) {
+export function parseDividendTable(html, code, source, options = {}) {
   const pageText = textContent(html);
-  if (!new RegExp(`(?:^|\\D)${code}(?:\\D|$)`).test(pageText)) return null;
+  // Official URLs are already mapped to an exact ETF code. Some managers render
+  // the code only in client-side data, so requiring it in visible text rejects
+  // otherwise valid distribution tables.
+  if (options.requireCodeMatch !== false && !new RegExp(`(?:^|\\D)${code}(?:\\D|$)`).test(pageText)) return null;
 
   const rows = [];
   const rowMatches = String(html).match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
@@ -103,7 +106,7 @@ export async function fetchKnownOfficialDividend(code, fetchImpl = globalThis.fe
     };
   }
   const html = await fetchHtml(url, fetchImpl);
-  return parseDividendTable(html, code, `${manager}-official`);
+  return parseDividendTable(html, code, `${manager}-official`, { requireCodeMatch: false });
 }
 
 export async function fetchEtfExplorerDividend(code, fetchImpl = globalThis.fetch) {
