@@ -64,7 +64,7 @@ export default async function handler(req, res) {
     url.searchParams.set('sheet', sheet);
     const upstream = await fetch(url, {
       headers: { 'User-Agent': 'Mozilla/5.0 PortView/1.0', 'Cache-Control': 'no-cache' },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(8000),
     });
     if (!upstream.ok) throw new Error(`Google Sheets 응답 오류 (${upstream.status})`);
     const body = await upstream.text();
