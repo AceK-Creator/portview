@@ -18,12 +18,16 @@ function parseSheetPayload(payload, sheet) {
   const rows = payload?.table?.rows;
   if (!Array.isArray(rows)) throw new Error('스프레드시트 응답 형식이 올바르지 않습니다.');
 
+  // 실제 사용 시트는 A열에 '종목명'만 표시하고 B~D열의 머리글은 생략하는 형식이다.
+  // 완전한 4열 머리글 형식도 계속 지원한다.
   const headerIndex = rows.findIndex((row) => {
-    const values = [0, 1, 2, 3].map((i) => String(cell(row, i) ?? '').replace(/\s/g, ''));
-    return values[0] === '종목명' && values[1] === '종목코드'
-      && values[2] === '주식수' && values[3] === '매입가';
+    const values = [0, 1, 2, 3].map((i) => String(cell(row, i) ?? '').replace(/\\s/g, ''));
+    return values[0] === '종목명'
+      && (values[1] === '' || values[1] === '종목코드')
+      && (values[2] === '' || values[2] === '주식수')
+      && (values[3] === '' || values[3] === '매입가');
   });
-  if (headerIndex < 0) throw new Error('선택한 시트에서 종목명·종목코드·주식수·매입가 머리글을 찾지 못했습니다.');
+  if (headerIndex < 0) throw new Error('선택한 시트에서 종목명 머리글을 찾지 못했습니다. A~D열에 종목명·종목코드·주식수·매입가 순서로 입력해 주세요.');
 
   const holdings = [];
   let cashBalance = null;
@@ -68,30 +72,21 @@ function parseSheetPayload(payload, sheet) {
 }
 
 function extractTabs(html) {
-  const tabs = new Map();
-  const patterns = [
-    /["']?sheetId["']?\s*:\s*(\d+)[\s\S]{0,20000}?["']?title["']?\s*:\s*"((?:\\.|[^"\\])*)"/g,
-    /["']?title["']?\s*:\s*"((?:\\.|[^"\\])*)"[\s\S]{0,20000}?["']?sheetId["']?\s*:\s*(\d+)/g,
-  ];
-
-  for (const match of html.matchAll(patterns[0])) {
-    try { tabs.set(Number(match[1]), JSON.parse('"'+match[2]+'"')); }
-    catch { tabs.set(Number(match[1]), match[2]); }
+  // Google Sheets HTML exposes visible tab captions, while sheetId/title metadata
+  // is not present in this page variant. Data queries use the tab name directly.
+  const decodeEntities = (value) => value
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+  const names = [];
+  const pattern = /docs-sheet-tab-caption[^>]*>([^<]+)</g;
+  for (const match of html.matchAll(pattern)) {
+    const name = decodeEntities(match[1].trim());
+    if (name && !names.includes(name)) names.push(name);
   }
-  for (const match of html.matchAll(patterns[1])) {
-    try { tabs.set(Number(match[2]), JSON.parse('"'+match[1]+'"')); }
-    catch { tabs.set(Number(match[2]), match[1]); }
-  }
-
-  // Some Google Sheets page variants serialize tab metadata as JS object literals.
-  const objectPattern = /sheetId\s*:\s*(\d+)[\s\S]{0,20000}?title\s*:\s*'([^']+)'/g;
-  for (const match of html.matchAll(objectPattern)) {
-    tabs.set(Number(match[1]), match[2]);
-  }
-
-  return [...tabs.entries()]
-    .filter(([sheetId, name]) => Number.isFinite(sheetId) && String(name).trim())
-    .map(([sheetId, name]) => ({ sheetId, name: String(name) }));
+  return names.map((name, index) => ({ sheetId: index, name }));
 }
 
 function getSpreadsheetId(value) {
