@@ -476,8 +476,6 @@ function ProfileSelectScreen({
   onAddProfile: (name: string) => void;
   onRenameProfile: (id: string, name: string) => void;
   onDeleteProfile: (id: string) => void;
-  onSyncGoogleSheets: () => void;
-  sheetSyncStatus: string;
 }) {
   const [addingNew, setAddingNew] = useState(false);
   const [newName, setNewName] = useState('');
@@ -720,6 +718,8 @@ function AppHeader({
   onAddProfile: (name: string) => void;
   onRenameProfile: (id: string, name: string) => void;
   onDeleteProfile: (id: string) => void;
+  onSyncGoogleSheets: () => void;
+  sheetSyncStatus: string;
 }) {
   const [open, setOpen] = useState(false);
   const [showProfileSwitch, setShowProfileSwitch] = useState(false);
@@ -5123,7 +5123,7 @@ export default function App() {
         profiles={profiles}
         onSyncGoogleSheets={() => { void syncGoogleSheets(); }}
         sheetSyncStatus={sheetSyncStatus}
-        onAddProfile={(name) => {}
+        onAddProfile={(name) => {
           const newId = String(Date.now());
           const pin = profiles[0].domestic.password;
           const newProfile: Profile = {
