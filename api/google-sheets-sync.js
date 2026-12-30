@@ -1,7 +1,5 @@
 function cell(row, index) {
   const item = row?.c?.[index];
-  // Google Visualization may expose a formatted cell value (f) even when
-  // the underlying value (v) is null. Preserve the visible spreadsheet value.
   const value = item?.v ?? item?.f;
   return value == null ? null : value;
 }
@@ -10,9 +8,10 @@ function numeric(value, label) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
     const cleaned = value.replace(/[,₩원\s]/g, '');
-    if (cleaned === '') throw new Error(`시트의 ${label} 값이 비어 있습니다.`);
-    const parsed = Number(cleaned);
-    if (Number.isFinite(parsed)) return parsed;
+    if (cleaned !== '') {
+      const parsed = Number(cleaned);
+      if (Number.isFinite(parsed)) return parsed;
+    }
   }
   throw new Error(`시트의 ${label} 값이 숫자가 아닙니다.`);
 }
@@ -21,10 +20,8 @@ function parseSheetPayload(payload, sheet) {
   const rows = payload?.table?.rows;
   if (!Array.isArray(rows)) throw new Error('스프레드시트 응답 형식이 올바르지 않습니다.');
 
-  // 실제 사용 시트는 A열에 '종목명'만 표시하고 B~D열의 머리글은 생략하는 형식이다.
-  // 완전한 4열 머리글 형식도 계속 지원한다.
   const headerIndex = rows.findIndex((row) => {
-    const values = [0, 1, 2, 3].map((i) => String(cell(row, i) ?? '').replace(/\\s/g, ''));
+    const values = [0, 1, 2, 3].map((i) => String(cell(row, i) ?? '').replace(/\s/g, ''));
     return values[0] === '종목명'
       && (values[1] === '' || values[1] === '종목코드')
       && (values[2] === '' || values[2] === '주식수')
@@ -58,14 +55,13 @@ function parseSheetPayload(payload, sheet) {
     const shares = numeric(rawShares, `${i + 1}행 보유수량`);
     const averagePrice = numeric(rawAverage, `${i + 1}행 매입가`);
     if (shares <= 0 || averagePrice <= 0) throw new Error(`시트의 ${i + 1}행 잔고 값이 0 이하입니다.`);
-    holdings.push({ code, name: label, shares, averagePrice });
+    holdings.push({ code, name: label, shares, averagePrice, sourceRow: i + 1 });
   }
 
   if (holdings.length === 0) throw new Error('가져올 잔고 종목이 없습니다. 기존 데이터를 보호하기 위해 동기화를 중단했습니다.');
   if (cashBalance == null || totalContribution == null) {
     throw new Error('선택한 시트에서 예수금 또는 투자원금을 찾지 못했습니다.');
   }
-  if (cashBalance < 0 || totalContribution < 0) throw new Error('예수금 또는 투자원금이 음수입니다.');
   const seen = new Set();
   for (const holding of holdings) {
     if (holding.code && seen.has(holding.code)) throw new Error(`종목코드 ${holding.code}가 중복되어 있습니다.`);
@@ -75,8 +71,6 @@ function parseSheetPayload(payload, sheet) {
 }
 
 function extractTabs(html) {
-  // Google Sheets HTML exposes visible tab captions, while sheetId/title metadata
-  // is not present in this page variant. Data queries use the tab name directly.
   const decodeEntities = (value) => value
     .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
@@ -101,11 +95,60 @@ function getSpreadsheetId(value) {
 
 async function googleRequest(url) {
   const response = await fetch(url, {
-    headers: { 'User-Agent': 'Mozilla/5.0 PortView/1.0', 'Cache-Control': 'no-cache' },
+    headers: {
+      'User-Agent': 'Mozilla/5.0 PortView/1.0',
+      'Cache-Control': 'no-cache, no-store',
+      'Pragma': 'no-cache',
+    },
+    cache: 'no-store',
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) throw new Error(`Google Sheets 응답 오류 (${response.status})`);
   return response;
+}
+
+async function fetchGvizPayload(spreadsheetId, sheet, range) {
+  const url = new URL(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq`);
+  url.searchParams.set('tqx', 'out:json');
+  url.searchParams.set('headers', '0');
+  url.searchParams.set('sheet', sheet);
+  if (range) url.searchParams.set('range', range);
+  // A unique query parameter prevents an intermediary or Google export cache
+  // from reusing a previous response for a changed cell.
+  url.searchParams.set('_portview_refresh', `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const body = await (await googleRequest(url)).text();
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('시트 데이터를 읽을 수 없습니다. 링크 공유 설정을 확인해 주세요.');
+  const payload = JSON.parse(body.slice(start, end + 1));
+  if (payload.status !== 'ok') throw new Error(payload.errors?.[0]?.detailed_message || 'Google Sheets에서 데이터를 반환하지 않았습니다.');
+  if (!Array.isArray(payload?.table?.rows)) throw new Error('Google Sheets 데이터 형식이 올바르지 않습니다.');
+  return payload;
+}
+
+async function refreshMissingCodes(payload, spreadsheetId, sheet) {
+  const rows = payload.table.rows;
+  const headerIndex = rows.findIndex((row) => String(cell(row, 0) ?? '').replace(/\s/g, '') === '종목명');
+  if (headerIndex < 0) return;
+  for (let i = headerIndex + 1; i < rows.length; i += 1) {
+    const row = rows[i];
+    const name = String(cell(row, 0) ?? '').trim();
+    if (!name || name === '예수금' || name === '투자원금') {
+      if (name === '투자원금') break;
+      continue;
+    }
+    if (cell(row, 1) != null || cell(row, 2) == null || cell(row, 3) == null) continue;
+    // Google sometimes returns a stale blank code in a full-sheet export.
+    // Re-read only that exact row with a fresh URL before accepting it as blank.
+    const fresh = await fetchGvizPayload(spreadsheetId, sheet, `A${i + 1}:D${i + 1}`);
+    const freshRow = fresh.table.rows[0];
+    const freshName = String(cell(freshRow, 0) ?? '').trim();
+    if (freshName === name && cell(freshRow, 1) != null) {
+      row.c = row.c || [];
+      row.c[1] = { v: cell(freshRow, 1), f: freshRow?.c?.[1]?.f };
+    }
+  }
+  return payload;
 }
 
 export default async function handler(req, res) {
@@ -118,7 +161,7 @@ export default async function handler(req, res) {
   try {
     const spreadsheetId = getSpreadsheetId(req.query?.spreadsheetId);
     if (req.query?.action === 'list') {
-      const response = await googleRequest(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`);
+      const response = await googleRequest(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit?_portview_refresh=${Date.now()}`);
       const html = await response.text();
       const tabs = extractTabs(html);
       if (tabs.length === 0) {
@@ -129,22 +172,16 @@ export default async function handler(req, res) {
 
     const sheet = String(req.query?.sheet || '').trim();
     if (!sheet) return res.status(400).json({ message: '가져올 시트를 선택해 주세요.' });
-    const url = new URL(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq`);
-    url.searchParams.set('tqx', 'out:json');
-    url.searchParams.set('headers', '0');
-    url.searchParams.set('sheet', sheet);
-    const upstream = await googleRequest(url);
-    const body = await upstream.text();
-    const start = body.indexOf('{');
-    const end = body.lastIndexOf('}');
-    if (start < 0 || end <= start) throw new Error('시트 데이터를 읽을 수 없습니다. 링크 공유 설정을 확인해 주세요.');
-    const payload = JSON.parse(body.slice(start, end + 1));
-    if (payload.status !== 'ok') throw new Error(payload.errors?.[0]?.detailed_message || 'Google Sheets에서 데이터를 반환하지 않았습니다.');
-    return res.status(200).json(parseSheetPayload(payload, sheet));
+    const payload = await fetchGvizPayload(spreadsheetId, sheet);
+    await refreshMissingCodes(payload, spreadsheetId, sheet);
+    const result = parseSheetPayload(payload, sheet);
+    // Internal row positions are useful only while repairing the source response.
+    result.holdings = result.holdings.map(({ sourceRow, ...holding }) => holding);
+    return res.status(200).json(result);
   } catch (error) {
     console.error('[google-sheets-sync]', error);
     return res.status(502).json({ message: error instanceof Error ? error.message : '구글 시트 조회 실패' });
   }
 }
 
-export { parseSheetPayload, extractTabs, getSpreadsheetId };
+export { parseSheetPayload, extractTabs, getSpreadsheetId, fetchGvizPayload, refreshMissingCodes };
