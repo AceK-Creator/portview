@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { fetchQuote, fetchMarketIndex, fetchOverseasIndex, fetchDividendInfo, logClientError, type MarketIndexItem, type OverseasIndexResult } from './api';
+import { fetchQuote, fetchMarketIndex, fetchOverseasIndex, fetchDividendInfo, fetchGoogleSheetPortfolio, logClientError, type MarketIndexItem, type OverseasIndexResult } from './api';
 import { calculateDividendEstimate, calculateNextMonthEstimate, preloadDividendEstimates } from './dividendEstimate';
 import { calculateAccountSummary, calculateHoldingRows } from './portfolioMath';
 import {
@@ -4860,6 +4860,99 @@ export default function App() {
     setRootData(next);
     saveData(next);
   };
+
+  // ─── Google Sheets 자동 동기화 ──────────────────────────────────────────
+  const rootDataRef = useRef(rootData);
+  rootDataRef.current = rootData;
+  const sheetSyncRunningRef = useRef(false);
+
+  useEffect(() => {
+    if (!unlocked || !activeProfileId) return;
+    let cancelled = false;
+
+    const syncSheets = async () => {
+      if (sheetSyncRunningRef.current) return;
+      sheetSyncRunningRef.current = true;
+      try {
+        const results = await Promise.allSettled([
+          fetchGoogleSheetPortfolio('우리계좌'),
+          fetchGoogleSheetPortfolio('부모님계좌'),
+        ]);
+        if (cancelled) return;
+
+        const incoming = new Map<string, Awaited<ReturnType<typeof fetchGoogleSheetPortfolio>>>();
+        if (results[0].status === 'fulfilled') incoming.set('에이스', results[0].value);
+        if (results[1].status === 'fulfilled') incoming.set('마더파더', results[1].value);
+
+        if (incoming.size === 0) {
+          console.warn('[PortView] Google Sheets 자동 동기화 실패', results);
+          return;
+        }
+
+        const current = rootDataRef.current;
+        let changed = false;
+        const next: RootData = {
+          ...current,
+          profiles: current.profiles.map((profile) => {
+            const sheetData = incoming.get(profile.name.trim());
+            if (!sheetData) return profile;
+
+            const existingByCode = new Map(profile.domestic.holdings.map((holding) => [holding.code, holding]));
+            const holdings: Holding[] = sheetData.holdings.map((item) => {
+              const existing = existingByCode.get(item.code);
+              return existing
+                ? { ...existing, name: item.name, shares: item.shares, averagePrice: item.averagePrice, quoteError: undefined }
+                : {
+                    id: crypto.randomUUID(),
+                    code: item.code,
+                    name: item.name,
+                    shares: item.shares,
+                    averagePrice: item.averagePrice,
+                    currentPrice: null,
+                    change: null,
+                    changeRate: null,
+                    lastPriceAt: null,
+                    priceSource: null,
+                  };
+            });
+
+            changed = true;
+            return {
+              ...profile,
+              domestic: {
+                ...profile.domestic,
+                holdings,
+                account: {
+                  ...profile.domestic.account,
+                  cashBalance: sheetData.cashBalance,
+                  totalContribution: sheetData.totalContribution,
+                },
+              },
+            };
+          }),
+        };
+
+        if (changed) {
+          rootDataRef.current = next;
+          setRootData(next);
+          if (activePin) saveEncrypted(next, activePin);
+          else saveRootData(next);
+        }
+      } catch (error) {
+        console.warn('[PortView] Google Sheets 자동 동기화 오류', error);
+      } finally {
+        sheetSyncRunningRef.current = false;
+      }
+    };
+
+    void syncSheets();
+    const timer = window.setInterval(() => { void syncSheets(); }, 5 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [unlocked, activeProfileId, activePin]);
+  // ──────────────────────────────────────────────────────────────────────────
 
   const persistPassword = (nextAccountData: AppData) => {
     // PIN은 전체 앱 공통 — 모든 프로필의 password 동기화
