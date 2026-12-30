@@ -4991,15 +4991,16 @@ export default function App() {
     setSheetSyncOpen(false);
   };
 
+  const activeSheetConnection = activeProfile.googleSheetsConnection;
   useEffect(() => {
     if (!unlocked || !activeProfileId) return;
-    const profile = rootData.profiles.find((item) => item.id === activeProfileId);
-    const connection = profile?.googleSheetsConnection;
-    if (!connection) { setSheetSyncStatus('연결 안 됨'); return; }
-    void syncGoogleSheets(activeProfileId, connection).catch(() => undefined);
-    const timer = window.setInterval(() => { void syncGoogleSheets(activeProfileId, connection).catch(() => undefined); }, 5 * 60 * 1000);
+    if (!activeSheetConnection) { setSheetSyncStatus('연결 안 됨'); return; }
+    void syncGoogleSheets(activeProfileId, activeSheetConnection).catch(() => undefined);
+    const timer = window.setInterval(() => {
+      void syncGoogleSheets(activeProfileId, activeSheetConnection).catch(() => undefined);
+    }, 5 * 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [unlocked, activeProfileId, activePin, rootData.profiles]);
+  }, [unlocked, activeProfileId, activePin, activeSheetConnection?.spreadsheetId, activeSheetConnection?.sheetName]);
 
   const persistPassword = (nextAccountData: AppData) => {
     // PIN은 전체 앱 공통 — 모든 프로필의 password 동기화
