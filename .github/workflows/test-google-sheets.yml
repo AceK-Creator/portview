@@ -70,6 +70,10 @@ jobs:
             const start=body.indexOf('{'),end=body.lastIndexOf('}');
             if(start<0||end<=start)throw new Error(sheet+': invalid gviz response');
             const payload=JSON.parse(body.slice(start,end+1));
+            if (sheet === '부모님계좌') {
+              const samsung = payload.table.rows.find(row => String(row?.c?.[0]?.v ?? row?.c?.[0]?.f ?? '').trim() === '삼성전자');
+              console.log('SAMSUNG_RAW_CELLS:', JSON.stringify(samsung?.c?.slice(0,4) ?? null));
+            }
             const parsed=parseSheetPayload(payload,sheet);
             console.log('PARSE_OK:',JSON.stringify(parsed));
           }
