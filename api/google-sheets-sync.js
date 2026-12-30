@@ -70,8 +70,8 @@ function parseSheetPayload(payload, sheet) {
 function extractTabs(html) {
   const tabs = new Map();
   const patterns = [
-    /"sheetId"\s*:\s*(\d+)[\s\S]{0,10000}?"title"\s*:\s*"((?:\\.|[^"\\])*)"/g,
-    /"title"\s*:\s*"((?:\\.|[^"\\])*)"[\s\S]{0,10000}?"sheetId"\s*:\s*(\d+)/g,
+    /["']?sheetId["']?\s*:\s*(\d+)[\s\S]{0,20000}?["']?title["']?\s*:\s*"((?:\\.|[^"\\])*)"/g,
+    /["']?title["']?\s*:\s*"((?:\\.|[^"\\])*)"[\s\S]{0,20000}?["']?sheetId["']?\s*:\s*(\d+)/g,
   ];
 
   for (const match of html.matchAll(patterns[0])) {
@@ -81,6 +81,12 @@ function extractTabs(html) {
   for (const match of html.matchAll(patterns[1])) {
     try { tabs.set(Number(match[2]), JSON.parse('"'+match[1]+'"')); }
     catch { tabs.set(Number(match[2]), match[1]); }
+  }
+
+  // Some Google Sheets page variants serialize tab metadata as JS object literals.
+  const objectPattern = /sheetId\s*:\s*(\d+)[\s\S]{0,20000}?title\s*:\s*'([^']+)'/g;
+  for (const match of html.matchAll(objectPattern)) {
+    tabs.set(Number(match[1]), match[2]);
   }
 
   return [...tabs.entries()]
