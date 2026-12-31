@@ -1048,10 +1048,12 @@ function MarketIndexBar({
 
     // 이미 로딩된 데이터가 있으면 재fetch 생략
     if (mode === 'domestic' && domesticLoaded.current) {
+      onMarketHolidayChange?.(isMarketHoliday('domestic', kospi?.tradedAt));
       setLoading(false);
       return;
     }
     if (mode === 'overseas' && overseasLoaded.current) {
+      onMarketHolidayChange?.(isMarketHoliday('overseas', overseas?.nasdaq.tradedAt));
       setLoading(false);
       return;
     }
