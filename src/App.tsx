@@ -815,21 +815,24 @@ function AppHeader({
     <header className="app-header">
       {/* 계좌 스위처 행 */}
       <div className="account-switcher-row">
-        <div className="account-pills">
-          <button
-            className={`account-pill${accountMode === 'domestic' ? ' active' : ''}`}
-            type="button"
-            onClick={() => onChangeAccount('domestic')}
-          >
-            <Building2 size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />국내{accountMode === 'domestic' && marketHoliday && <span className="market-closed-label">휴장</span>}
-          </button>
-          <button
-            className={`account-pill${accountMode === 'overseas' ? ' active' : ''}`}
-            type="button"
-            onClick={() => onChangeAccount('overseas')}
-          >
-            <Globe size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />해외{accountMode === 'overseas' && marketHoliday && <span className="market-closed-label">휴장</span>}
-          </button>
+        <div className="account-switcher-left">
+          <div className="account-pills">
+            <button
+              className={`account-pill${accountMode === 'domestic' ? ' active' : ''}`}
+              type="button"
+              onClick={() => onChangeAccount('domestic')}
+            >
+              <Building2 size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />국내
+            </button>
+            <button
+              className={`account-pill${accountMode === 'overseas' ? ' active' : ''}`}
+              type="button"
+              onClick={() => onChangeAccount('overseas')}
+            >
+              <Globe size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />해외
+            </button>
+          </div>
+          {marketHoliday && <span className="market-closed-label">휴장</span>}
         </div>
         {accountMode === 'overseas' && (
           <button
