@@ -767,6 +767,7 @@ function AppHeader({
   onDeleteProfile,
   onOpenGoogleSheets,
   sheetSyncStatus,
+  marketHoliday,
 }: {
   activeMenu: MenuKey;
   onChangeMenu: (menu: MenuKey) => void;
@@ -788,6 +789,7 @@ function AppHeader({
   onDeleteProfile: (id: string) => void;
   onOpenGoogleSheets: () => void;
   sheetSyncStatus: string;
+  marketHoliday: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [showProfileSwitch, setShowProfileSwitch] = useState(false);
@@ -819,14 +821,14 @@ function AppHeader({
             type="button"
             onClick={() => onChangeAccount('domestic')}
           >
-            <Building2 size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />국내
+            <Building2 size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />국내{accountMode === 'domestic' && marketHoliday && <span className="market-closed-label">휴장</span>}
           </button>
           <button
             className={`account-pill${accountMode === 'overseas' ? ' active' : ''}`}
             type="button"
             onClick={() => onChangeAccount('overseas')}
           >
-            <Globe size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />해외
+            <Globe size={13} strokeWidth={2.2} style={{ marginRight: 4, verticalAlign: 'middle' }} />해외{accountMode === 'overseas' && marketHoliday && <span className="market-closed-label">휴장</span>}
           </button>
         </div>
         {accountMode === 'overseas' && (
@@ -985,18 +987,46 @@ function AppHeader({
   );
 }
 
+function marketSessionIsOpen(mode: AccountMode, now = new Date()): boolean {
+  const timeZone = mode === 'domestic' ? 'Asia/Seoul' : 'America/New_York';
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  const weekday = get('weekday');
+  if (weekday === 'Sat' || weekday === 'Sun') return false;
+  const minutes = Number(get('hour')) * 60 + Number(get('minute'));
+  return mode === 'domestic' ? minutes >= 540 && minutes < 930 : minutes >= 570 && minutes < 960;
+}
+
+function dateKeyInZone(value: string | undefined, timeZone: string): string | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(parsed);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+
+function isMarketHoliday(mode: AccountMode, tradedAt?: string): boolean {
+  if (!marketSessionIsOpen(mode)) return false;
+  const timeZone = mode === 'domestic' ? 'Asia/Seoul' : 'America/New_York';
+  const today = dateKeyInZone(new Date().toISOString(), timeZone);
+  const lastTradeDate = dateKeyInZone(tradedAt, timeZone);
+  return Boolean(today && lastTradeDate && today !== lastTradeDate);
+}
 function MarketIndexBar({
   mode,
   onUsdKrwRate,
   onRateLoading,
   hidden,
   refreshKey,
+  onMarketHolidayChange,
 }: {
   mode: AccountMode;
   onUsdKrwRate?: (rate: number) => void;
   onRateLoading?: (loading: boolean) => void;
   hidden?: boolean;
   refreshKey?: number;
+  onMarketHolidayChange?: (holiday: boolean) => void;
 }) {
   const [kospi, setKospi] = useState<MarketIndexItem | null>(null);
   const [kosdaq, setKosdaq] = useState<MarketIndexItem | null>(null);
@@ -1031,7 +1061,7 @@ function MarketIndexBar({
 
     if (mode === 'domestic') {
       fetchMarketIndex()
-        .then(({ kospi, kosdaq }) => { setKospi(kospi); setKosdaq(kosdaq); domesticLoaded.current = true; })
+        .then(({ kospi, kosdaq }) => { setKospi(kospi); setKosdaq(kosdaq); onMarketHolidayChange?.(isMarketHoliday('domestic', kospi.tradedAt)); domesticLoaded.current = true; })
         .catch((err) => {
           setError(true);
           logClientError({ context: 'MarketIndexBar/domestic', message: err instanceof Error ? err.message : String(err) });
@@ -1042,6 +1072,7 @@ function MarketIndexBar({
       fetchOverseasIndex()
         .then((result) => {
           setOverseas(result);
+          onMarketHolidayChange?.(isMarketHoliday('overseas', result.nasdaq.tradedAt));
           overseasLoaded.current = true;
           if (onUsdKrwRate && result.usdKrw?.price) onUsdKrwRate(result.usdKrw.price);
         })
@@ -1051,7 +1082,7 @@ function MarketIndexBar({
         })
         .finally(() => { setLoading(false); onRateLoading?.(false); });
     }
-  }, [mode, refreshKey]);
+  }, [mode, refreshKey, onMarketHolidayChange]);
 
   const fmt = (n: number) => Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtRate = (n: number) => `${Math.abs(n).toFixed(2)}%`;
@@ -4840,6 +4871,7 @@ export default function App() {
   const [usdKrwRate, setUsdKrwRate] = useState<number | null>(null);
   const [rateLoading, setRateLoading] = useState(false);
   const [marketRefreshKey, setMarketRefreshKey] = useState(0);
+  const [marketHoliday, setMarketHoliday] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
   const [activeMenu, setActiveMenu] = useState<MenuKey>('live');
@@ -5162,6 +5194,7 @@ export default function App() {
         profiles={profiles}
         onOpenGoogleSheets={() => setSheetSyncOpen(true)}
         sheetSyncStatus={sheetSyncStatus}
+        marketHoliday={marketHoliday}
         onAddProfile={(name) => {
           const newId = String(Date.now());
           const pin = profiles[0].domestic.password;
@@ -5236,6 +5269,7 @@ export default function App() {
           onRateLoading={setRateLoading}
           hidden={activeMenu !== 'live'}
           refreshKey={marketRefreshKey}
+          onMarketHolidayChange={setMarketHoliday}
         />
       )}
     </CurrencyCtx.Provider>
