@@ -445,6 +445,13 @@ input:focus {
   min-height: 34px;
 }
 
+.account-switcher-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .account-pills {
   display: flex;
   align-items: center;
@@ -477,8 +484,9 @@ input:focus {
 
 .market-closed-label {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  margin-left: 7px;
+  margin-left: 0;
   padding: 1px 5px;
   border: 1px solid rgba(255, 183, 77, 0.42);
   border-radius: 4px;
