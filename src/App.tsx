@@ -1006,12 +1006,68 @@ function dateKeyInZone(value: string | undefined, timeZone: string): string | nu
   return get('year') + '-' + get('month') + '-' + get('day');
 }
 
+function nthWeekdayOfMonth(year: number, month: number, weekday: number, nth: number): number {
+  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  return 1 + ((weekday - firstWeekday + 7) % 7) + (nth - 1) * 7;
+}
+
+function lastWeekdayOfMonth(year: number, month: number, weekday: number): number {
+  const lastDay = new Date(Date.UTC(year, month, 0));
+  return lastDay.getUTCDate() - ((lastDay.getUTCDay() - weekday + 7) % 7);
+}
+
+function observedDateKey(year: number, month: number, day: number): string {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const weekday = date.getUTCDay();
+  if (weekday === 6) date.setUTCDate(date.getUTCDate() - 1);
+  if (weekday === 0) date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function isKnownMarketHoliday(mode: AccountMode, dateKey: string): boolean {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  if (!year || !month || !day) return false;
+  if (mode === 'domestic') {
+    // Korean exchange holidays with fixed Gregorian dates.
+    const fixed = ['01-01', '03-01', '05-05', '06-06', '08-15', '10-03', '10-09', '12-25'];
+    return fixed.includes(dateKey.slice(5));
+  }
+
+  // US market holidays (including observed fixed-date holidays).
+  const fixed = [
+    observedDateKey(year, 1, 1),
+    observedDateKey(year, 6, 19),
+    observedDateKey(year, 7, 4),
+    observedDateKey(year, 12, 25),
+  ];
+  const mlkDay = nthWeekdayOfMonth(year, 1, 1, 3);
+  const presidentsDay = nthWeekdayOfMonth(year, 2, 1, 3);
+  const memorialDay = lastWeekdayOfMonth(year, 5, 1);
+  const laborDay = nthWeekdayOfMonth(year, 9, 1, 1);
+  const thanksgiving = nthWeekdayOfMonth(year, 11, 4, 4);
+  const calculated = [
+    `${year}-01-${String(mlkDay).padStart(2, '0')}`,
+    `${year}-02-${String(presidentsDay).padStart(2, '0')}`,
+    `${year}-05-${String(memorialDay).padStart(2, '0')}`,
+    `${year}-09-${String(laborDay).padStart(2, '0')}`,
+    `${year}-11-${String(thanksgiving).padStart(2, '0')}`,
+  ];
+  return fixed.includes(dateKey) || calculated.includes(dateKey);
+}
+
 function isMarketHoliday(mode: AccountMode, tradedAt?: string): boolean {
-  if (!marketSessionIsOpen(mode)) return false;
   const timeZone = mode === 'domestic' ? 'Asia/Seoul' : 'America/New_York';
   const today = dateKeyInZone(new Date().toISOString(), timeZone);
+  if (!today) return false;
+
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  if (weekday === 0 || weekday === 6 || isKnownMarketHoliday(mode, today)) return true;
+
+  // For movable exchange holidays not covered by the fixed calendar, detect a
+  // missing trading session during the market's regular hours.
+  if (!marketSessionIsOpen(mode)) return false;
   const lastTradeDate = dateKeyInZone(tradedAt, timeZone);
-  return Boolean(today && lastTradeDate && today !== lastTradeDate);
+  return Boolean(lastTradeDate && today !== lastTradeDate);
 }
 function MarketIndexBar({
   mode,
