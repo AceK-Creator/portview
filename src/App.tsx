@@ -1117,6 +1117,8 @@ function MarketIndexBar({
       return;
     }
 
+    // 새 시장 데이터를 불러오는 동안 이전 시장의 휴장 표시가 남지 않도록 초기화
+    onMarketHolidayChange?.(false);
     setLoading(true);
     setError(false);
 
